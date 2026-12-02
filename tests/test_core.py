@@ -1,0 +1,228 @@
+import io
+import subprocess
+import zipfile
+
+import pdfplumber
+import pytest
+from openpyxl import Workbook
+from PIL import Image
+from reportlab.pdfgen import canvas
+
+from app import data, engine
+from app.engine import MM, Format, Spec, format_number
+from app.impose import Impose, impose, plan
+from app.pages import Op, parse_pages, sequence
+
+
+def make_pdf(path, pages=1, w=90, h=55):
+    c = canvas.Canvas(str(path), pagesize=(w * MM, h * MM))
+    for i in range(pages):
+        c.drawString(10, 10, f"FONDO{i + 1}")
+        c.showPage()
+    c.save()
+    return path
+
+
+def element(**kw):
+    return {"box": {"x": 5, "y": 5, "w": 60, "h": 8}, **kw}
+
+
+def test_csv_keeps_zeros_and_detects_types():
+    r = data.analyze("nome;cap;importo;ean\nAndrè;00123;1.234,50;4006381333931\n".encode("cp1252"), "a.csv")
+    assert [c["type"] for c in r["columns"]] == ["text", "text", "number", "barcode"]
+    assert r["columns"][3]["symbology"] == "ean13"
+    assert r["columns"][0]["sample"] == "Andrè" and r["columns"][1]["sample"] == "00123"
+
+
+def test_xlsx_zero_format():
+    wb = Workbook()
+    wb.active.append(["cod", "val"])
+    wb.active.append([7, 12.5])
+    wb.active["A2"].number_format = "0000"
+    b = io.BytesIO()
+    wb.save(b)
+    assert data.read_table(b.getvalue(), "a.xlsx")[1] == [["0007", "12.5"]]
+
+
+def test_number_format():
+    assert format_number("1.234.567,005", Format(thousands=".")) == "1.234.567,01"
+    assert format_number("7", Format(decimals=0, pad=4, thousands="")) == "0007"
+    assert format_number("-1234.5", Format(thousands=".", decimal_in=".", suffix=" €")) == "-1.234,50 €"
+    with pytest.raises(engine.RenderError):
+        format_number("abc", Format())
+
+
+def test_render_all_types(tmp_path):
+    img = io.BytesIO()
+    Image.new("RGB", (40, 40), "red").save(img, "PNG")
+    with zipfile.ZipFile(tmp_path / "i.zip", "w") as z:
+        z.writestr("dir/Logo.png", img.getvalue())
+    els = [element(type="text", source="n"), element(type="number", source="v", format={"thousands": "."}),
+           element(type="counter", format={"pad": 4, "prefix": "A-"}), element(type="image", source="f")]
+    els += [element(type="barcode", source=s, symbology=k) for s, k in
+            [("n", "code128"), ("n", "qr"), ("e", "ean13"), ("g", "gs1-128"), ("u", "itf"), ("c", "code39"),
+             ("e8", "ean8"), ("u", "upca")]]
+    for i, e in enumerate(els):  # senza sovrapposizioni
+        e["box"] = {"x": 5 + 70 * (i // 5), "y": 5 + 10 * (i % 5), "w": 60, "h": 8}
+    row = ["Mario", "1234,5", "logo.png", "4006381333931", "(01)09501101530003(10)AB1", "ABC-1", "96385074", "036000291452"]
+    engine.render(make_pdf(tmp_path / "t.pdf", w=230), Spec(elements=els), ["n", "v", "f", "e", "g", "c", "e8", "u"],
+                  [row, row], tmp_path / "o.pdf", tmp_path / "i.zip")
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        text = p.pages[1].extract_text()
+        used = {c["fontname"] for c in p.pages[1].chars if "FONDO" not in c["text"]}
+        assert len(p.pages) == 2
+    assert any("DejaVu" in f for f in used)
+    missing = [s for s in ("FONDO1", "Mario", "1.234,50", "A-0002") if s not in text]
+    assert not missing, (missing, text)
+
+
+@pytest.mark.parametrize("el,value", [
+    (element(type="barcode", source="a", symbology="ean13"), "4006381333930"),
+    (element(type="image", source="a"), "manca.png"),
+    (element(type="text", source="a", overflow="error"), "x" * 300),
+    (element(type="text", source="a"), "漢"),
+])
+def test_preflight(tmp_path, el, value):
+    with pytest.raises(engine.RenderError, match="Record 1"):
+        engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["a"], [[value]], tmp_path / "o.pdf")
+
+
+def test_plans():
+    assert plan(8, Impose(mode="saddle"))[2] == [[7, 0], [1, 6], [5, 2], [3, 4]]
+    assert plan(8, Impose(mode="cut_stack"))[2] == [[0, 2, 4, 6], [1, 3, 5, 7]]
+    assert plan(2, Impose(mode="step_repeat", duplex=True))[2] == [[0] * 4, [1] * 4]
+    assert plan(8, Impose(mode="nup", duplex=True))[2] == [[0, 2, 4, 6], [3, 1, 7, 5]]
+    assert len(plan(20, Impose(mode="perfect", signature=8))[2]) == 10
+
+
+@pytest.mark.parametrize("mode", ["nup", "cut_stack", "step_repeat", "saddle", "perfect"])
+def test_impose(tmp_path, mode):
+    impose(make_pdf(tmp_path / "t.pdf", 8), tmp_path / "o.pdf", Impose(mode=mode, bleed=3, gap=6))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert "FONDO" in p.pages[0].extract_text()
+
+
+def test_no_unembedded_fonts_added(tmp_path):
+    from pikepdf import Pdf
+    with Pdf.new() as blank:
+        blank.add_blank_page(page_size=(200, 200))
+        blank.save(tmp_path / "t.pdf")
+    els = [element(type="text", source="a"), element(type="barcode", source="a", symbology="ean8")]
+    els[1]["box"] = {"x": 5, "y": 20, "w": 40, "h": 15}
+    engine.render(tmp_path / "t.pdf", Spec(elements=els), ["a"], [["96385074"]], tmp_path / "o.pdf")
+    out = subprocess.run(["pdffonts", str(tmp_path / "o.pdf")], capture_output=True, text=True, check=True).stdout
+    assert [line.split()[-5] for line in out.splitlines()[2:]] == ["yes"] * len(out.splitlines()[2:]), out
+
+
+def test_placeholders():
+    el = engine.Element(**element(type="number", source="v", content="Totale <<v>> € per <<n>> (<<numeratore>>)",
+                                  format={"thousands": ".", "pad": 0}))
+    col = {"v": 0, "n": 1}
+    assert engine.compose(el, ["1500", "Ada"], col, 2) == "Totale 1.500,00 € per Ada (3,00)".replace("3,00", "3")
+    assert engine.compose(el.model_copy(update={"content": "N. <<v>>"}), ["", ""], col, 0) == ""
+    c = engine.Element(**element(type="counter", content="Pass <<numeratore>>/A", format={"pad": 4}))
+    assert engine.compose(c, [], {}, 6) == "Pass 0007/A"
+
+
+def test_page_sequence():
+    assert parse_pages("1-3,ultima,ultima-1", 10) == [0, 1, 2, 9, 8]
+    run = lambda *ops: [r.index + 1 if r else 0 for r in sequence([Op(**o) for o in ops], lambda d: 6)]
+    assert run({"op": "delete", "pages": "2,4"}) == [1, 3, 5, 6]
+    assert run({"op": "insert_blank", "at": 2, "count": 2}) == [1, 0, 0, 2, 3, 4, 5, 6]
+    assert run({"op": "move", "pages": "5-6", "at": 1}) == [5, 6, 1, 2, 3, 4]
+    assert run({"op": "move", "pages": "1", "at": 4}) == [2, 3, 1, 4, 5, 6]
+    assert run({"op": "reverse"}) == [6, 5, 4, 3, 2, 1]
+    assert run({"op": "duplicate", "pages": "1"}) == [1, 1, 2, 3, 4, 5, 6]
+    assert run({"op": "keep", "pages": "pari"}) == [2, 4, 6]
+    assert run({"op": "shuffle", "rule": "2 1"}) == [2, 1, 4, 3, 6, 5]
+    with pytest.raises(engine.RenderError):
+        run({"op": "delete", "pages": "99"})
+
+
+def colored(path, w=60, h=40):
+    c = canvas.Canvas(str(path), pagesize=(w * MM, h * MM))
+    c.setFillColorRGB(1, 0, 0)
+    c.rect(0, 0, w * MM, h * MM, fill=1, stroke=0)
+    c.save()
+    return path
+
+
+def pixels(path, dpi=100):
+    subprocess.run(["pdftoppm", "-png", "-r", str(dpi), "-f", "1", "-l", "1", "-singlefile",
+                    str(path), str(path) + "x"], check=True)
+    im = Image.open(str(path) + "x.png").convert("RGB")
+    return lambda x, y: im.getpixel((int(x / 25.4 * dpi), int(y / 25.4 * dpi)))
+
+
+@pytest.mark.parametrize("mode", ["mirror", "scale"])
+def test_generated_bleed(tmp_path, mode):
+    impose(colored(tmp_path / "t.pdf"), tmp_path / "o.pdf",
+           Impose(mode="none", bleed=3, bleed_mode=mode, marks=False))
+    [p] = engine.check_pdf(tmp_path / "o.pdf")
+    assert [round(v, 1) for v in (p["w"], p["h"], *p["trim"])] == [66, 46, 3, 3, 60, 40]
+    at = pixels(tmp_path / "o.pdf")
+    for point in ((0.8, 0.8), (65, 45), (33, 0.8), (3, 23), (33, 23)):
+        assert at(*point)[0] > 200 and at(*point)[1] < 60, point
+
+
+def test_bleed_never_covers_neighbour(tmp_path):
+    from pikepdf import Pdf
+    make = colored(tmp_path / "t.pdf")
+    with Pdf.new() as two, Pdf.open(make) as red:
+        two.pages.append(red.pages[0])
+        two.add_blank_page(page_size=(60 * MM, 40 * MM))
+        two.save(tmp_path / "two.pdf")
+    # una colonna, due righe, senza interspazio: l'abbondanza rossa sopra non scende sulla bianca
+    impose(tmp_path / "two.pdf", tmp_path / "o.pdf",
+           Impose(mode="nup", cols=1, rows=2, sheet_w=100, sheet_h=120, bleed=3, bleed_mode="mirror", marks=False))
+    at = pixels(tmp_path / "o.pdf")
+    assert at(50, 59)[1] < 60 and at(50, 61)[1] > 200
+
+
+def test_crop_marks_geometry(tmp_path):
+    impose(make_pdf(tmp_path / "t.pdf"), tmp_path / "o.pdf",
+           Impose(mode="nup", cols=1, rows=1, sheet_w=150, sheet_h=100, mark_length=7, mark_offset=4, mark_width=0.5))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        lines = p.pages[0].lines
+    assert len(lines) == 8
+    assert {round(max(l["width"], l["height"]) / MM, 1) for l in lines} == {7.0}
+    assert {round(l["linewidth"], 2) for l in lines} == {0.5}
+    left = min(lines, key=lambda l: l["x0"])
+    assert round(left["x1"] / MM, 1) == round((150 - 90) / 2 - 4, 1)
+
+
+def test_rotation_trim_resize_stamp(tmp_path):
+    make_pdf(tmp_path / "t.pdf", 3)
+    impose(tmp_path / "t.pdf", tmp_path / "r.pdf",
+           Impose(mode="none", marks=False, ops=[{"op": "rotate", "pages": "1"}]))
+    assert round(engine.check_pdf(tmp_path / "r.pdf")[0]["w"]) == 55
+    impose(tmp_path / "t.pdf", tmp_path / "s.pdf", Impose(
+        mode="none", marks=False, resize_w=100, resize_h=100,
+        stamps=[{"text": "ID <<numero>> pag <<pagina>>/<<totale>>", "start": 41, "pad": 6}],
+        masks=[{"x": 0, "y": 80, "w": 20, "h": 10}]))
+    with pdfplumber.open(tmp_path / "s.pdf") as p:
+        assert "ID 000042 pag 2/3" in p.pages[1].extract_text()
+        assert round(p.pages[0].width / MM) == 100
+
+
+def test_tile_and_creep(tmp_path):
+    make_pdf(tmp_path / "t.pdf", 1, 500, 300)
+    impose(tmp_path / "t.pdf", tmp_path / "o.pdf",
+           Impose(mode="tile", sheet_w=210, sheet_h=297, overlap=10, margin=10, marks=False))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert len(p.pages) == 6  # 3 colonne x 2 righe
+    make_pdf(tmp_path / "b.pdf", 8)
+    impose(tmp_path / "b.pdf", tmp_path / "c.pdf", Impose(mode="saddle", creep=0.5))
+    with pdfplumber.open(tmp_path / "c.pdf") as p:
+        first = lambda n: min(w["x0"] for w in p.pages[n].extract_words())
+        assert round((first(2) - first(0)) / MM, 2) == 0.5
+
+
+def test_insert_other_file_and_overlay(tmp_path):
+    a, b = make_pdf(tmp_path / "a.pdf", 2), make_pdf(tmp_path / "b.pdf", 3)
+    impose({"": a, "x": b}.__getitem__, tmp_path / "o.pdf", Impose(
+        mode="none", marks=False, ops=[{"op": "insert", "input_id": "x", "pages": "3", "at": 2}],
+        overlays=[{"input_id": "x", "page": 2, "pages": "1", "y": 20}]))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert len(p.pages) == 3 and "FONDO3" in p.pages[1].extract_text()
+        assert "FONDO2" in p.pages[0].extract_text()

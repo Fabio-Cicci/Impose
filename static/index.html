@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VDP Studio</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<form id="auth" hidden>
+  <h1>VDP Studio</h1>
+  <input name="email" type="email" placeholder="Email" required>
+  <input name="password" type="password" placeholder="Password" required>
+  <input name="company" placeholder="Azienda" id="company" hidden>
+  <button>Entra</button>
+</form>
+<div id="app" hidden>
+  <header>
+    <span class="logo">VDP Studio</span>
+    <button id="newjob" class="primary">+ Nuovo lavoro</button>
+    <button data-view="vdp" class="primary">Dati variabili</button><button data-view="impose">Impose e pagine</button>
+    <label class="btn" id="pdfbtn" hidden>Carica PDF<input type="file" id="up-pdf" accept=".pdf" hidden></label>
+    <label class="btn">Cambia dati<input type="file" id="up-data" accept=".csv,.txt,.xlsx" hidden></label>
+    <label class="btn">Immagini ZIP<input type="file" id="up-images" accept=".zip" hidden></label>
+    <select id="tpl"><option value="">Modelli salvati</option></select>
+    <button id="save">Salva modello</button>
+    <button id="generate" class="primary">Genera PDF</button>
+    <span id="quota"></span>
+    <button id="invite" hidden>Invita</button>
+    <button id="logout">Esci</button>
+  </header>
+  <aside id="left">
+    <h2>Campi</h2><p id="files">Carica PDF e dati.</p>
+    <div id="columns"></div>
+    <div class="field" draggable="true" data-counter>Numeratore<br><small>&lt;&lt;numeratore&gt;&gt;</small></div>
+  </aside>
+  <main id="main">
+    <nav>
+      Pagina <input id="page" type="number" min="1" value="1">
+      Record <input id="record" type="number" min="1" value="1">
+      Zoom <select id="zoom"><option value="fit" selected>Adatta</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="3">300%</option></select>
+      <button id="preview">Anteprima</button>
+      <button id="bleedbtn">Abbondanze…</button>
+      <button id="edit" hidden>Torna all'editor</button>
+    </nav>
+    <dialog id="bleeddlg"><form method="dialog">
+      <p><b>Abbondanze del PDF</b></p>
+      <label>Misura mm <input name="mm" type="number" step="0.5" min="0.5" max="20" value="3"></label>
+      <label>Metodo <select name="mode"><option value="existing">Il PDF le include già (definisci il rifilo)</option>
+        <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
+      <button value="ok" class="primary">Applica</button> <button value="no">Annulla</button>
+    </form></dialog>
+    <div id="stage"><img id="bg" alt=""><div id="trim" hidden></div><div id="layer"></div></div>
+  </main>
+  <aside id="right">
+    <h2>Proprietà</h2><div id="props">Seleziona un oggetto.</div>
+    <h2>Lavori</h2><div class="jobs"></div>
+  </aside>
+  <div id="iview" hidden>
+    <aside id="ileft">
+      <h2>Pagine</h2>
+      <input id="range" placeholder="1-3,5,ultima · pari · dispari">
+      <div class="tools">
+        <button data-op="delete">Elimina</button><button data-op="duplicate">Duplica</button>
+        <button data-op="rotate">Ruota 90°</button><button data-op="reverse">Inverti</button>
+        <button data-op="keep">Estrai</button><button data-op="move">Sposta in</button>
+        <button data-op="insert_blank">+ Bianca in</button>
+        <label>Posizione <input id="at" type="number" value="1" min="1"></label>
+        <label>Quantità <input id="count" type="number" value="1" min="1"></label>
+      </div>
+      <details><summary>Inserisci da file / riordina</summary>
+        <select id="insert_id"></select><input id="insert_pages" placeholder="pagine del file: tutte">
+        <button data-op="insert">Inserisci in posizione</button>
+        <input id="rule" placeholder="regola, es. 4 1 2 3"><button data-op="shuffle">Riordina</button>
+      </details>
+      <ol id="ops"></ol><button id="undo">Annulla ultima</button>
+      <div class="row"><button id="thumbprev">◀</button><span id="thumbinfo"></span><button id="thumbnext">▶</button></div>
+      <div id="thumbs"></div>
+    </aside>
+    <section id="imain">
+      <nav><button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
+      <div id="warnings"></div>
+      <img id="sheet" alt="Anteprima del foglio" hidden>
+    </section>
+    <aside id="iright">
+      <h2>Impose</h2>
+    <form id="impose">
+      <label>PDF <select name="input_id"></select></label>
+      <div class="row"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
+      <details open><summary>Layout</summary>
+      <label>Modo <select name="mode">
+        <option value="cut_stack">Cut &amp; stack</option><option value="nup">N-up</option>
+        <option value="step_repeat">Step &amp; repeat</option><option value="saddle">Punto metallico</option>
+        <option value="perfect">Brossura</option><option value="tile">Tile (poster)</option>
+        <option value="none">Solo pagine</option></select></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Foglio L (mm) <input name="sheet_w" type="number" step="any" value="320"></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Foglio H (mm) <input name="sheet_h" type="number" step="any" value="450"></label>
+      <label data-modes="nup cut_stack step_repeat">Colonne <input name="cols" type="number" step="1" value="2"></label>
+      <label data-modes="nup cut_stack step_repeat">Righe <input name="rows" type="number" step="1" value="2"></label>
+      <label data-modes="nup cut_stack step_repeat">Interspazio mm <input name="gap" type="number" step="any" value="0"></label>
+      <button type="button" id="fill" data-modes="nup cut_stack step_repeat">Riempi il foglio</button>
+      <label data-modes="nup cut_stack step_repeat">Fronte/retro <input name="duplex" type="checkbox"></label>
+      <label data-modes="perfect">Segnatura <input name="signature" type="number" step="4" value="16"></label>
+      <label data-modes="saddle perfect">Creep mm/foglio <input name="creep" type="number" step="0.05" value="0"></label>
+      <label data-modes="tile">Sovrapposizione <input name="overlap" type="number" step="any" value="10"></label>
+      <label data-modes="tile">Margine foglio <input name="margin" type="number" step="any" value="10"></label>
+      </details>
+      <details open><summary>Abbondanza</summary>
+      <label>Abbondanza mm <input name="bleed" type="number" step="0.5" value="0"></label>
+      <label>Origine <select name="bleed_mode"><option value="existing">Già nel PDF</option>
+        <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
+      </details>
+      <details open><summary>Segni di taglio</summary>
+      <label>Mostra <input name="marks" type="checkbox" checked></label>
+      <label>Lunghezza mm <input name="mark_length" type="number" step="0.5" value="5"></label>
+      <label>Spessore pt <input name="mark_width" type="number" step="0.05" value="0.25"></label>
+      <label>Distanza mm <input name="mark_offset" type="number" step="0.5" value="3"></label>
+      <label data-modes="saddle perfect">Segni di piega <input name="fold_marks" type="checkbox" checked></label>
+      </details>
+      <details><summary>Rifila, sposta, ridimensiona</summary>
+      <label>Rifila sinistra <input name="trim_left" type="number" step="0.5" value="0"></label>
+      <label>Rifila destra <input name="trim_right" type="number" step="0.5" value="0"></label>
+      <label>Rifila alto <input name="trim_top" type="number" step="0.5" value="0"></label>
+      <label>Rifila basso <input name="trim_bottom" type="number" step="0.5" value="0"></label>
+      <label>Sposta X <input name="shift_x" type="number" step="0.5" value="0"></label>
+      <label>Sposta Y (su +) <input name="shift_y" type="number" step="0.5" value="0"></label>
+      <label>Nuova L (0 = no) <input name="resize_w" type="number" step="0.5" value="0"></label>
+      <label>Nuova H (0 = no) <input name="resize_h" type="number" step="0.5" value="0"></label>
+      </details>
+      <details><summary>Testo e numeri (Bates)</summary>
+      <label>Testo <input name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
+      <label>Pagine <input name="stamp_pages" placeholder="tutte"></label>
+      <label>X mm <input name="stamp_x" type="number" step="any" value="5"></label>
+      <label>Y mm <input name="stamp_y" type="number" step="any" value="5"></label>
+      <label>Corpo pt <input name="stamp_size" type="number" step="any" value="9"></label>
+      <label><<numero>> da <input name="stamp_start" type="number" step="1" value="1"></label>
+      <label>Cifre <input name="stamp_pad" type="number" step="1" value="6"></label>
+      <label>Allineamento <select name="stamp_align"><option value="left">Sinistra</option><option value="center">Centro</option><option value="right">Destra</option></select></label>
+      </details>
+      <details><summary>Mascheratura (nastro bianco)</summary>
+      <label>Pagine <input name="mask_pages" placeholder="tutte"></label>
+      <label>X mm <input name="mask_x" type="number" step="any" value="0"></label>
+      <label>Y mm <input name="mask_y" type="number" step="any" value="0"></label>
+      <label>Larghezza <input name="mask_w" type="number" step="any" value="0"></label>
+      <label>Altezza <input name="mask_h" type="number" step="any" value="0"></label>
+      </details>
+      <details><summary>Sovrapponi PDF</summary>
+      <label>File <select name="overlay_id"></select></label>
+      <label>Su pagine <input name="overlay_pages" placeholder="tutte"></label>
+      <label>X mm <input name="overlay_x" type="number" step="any" value="0"></label>
+      <label>Y mm <input name="overlay_y" type="number" step="any" value="0"></label>
+      <label>Scala <input name="overlay_scale" type="number" step="0.05" value="1"></label>
+      </details>
+      <button class="primary">Genera PDF imposto</button>
+    </form>
+      <h2>Lavori</h2><div class="jobs"></div>
+    </aside>
+  </div>
+</div>
+<div id="wizard" hidden>
+  <div class="wz-top"><span class="logo">VDP Studio</span>
+    <div><button id="wz-cancel">Torna al lavoro</button><button id="wz-impose">Impose e pagine</button><button id="wz-logout">Esci</button></div></div>
+  <div class="wz-body">
+    <ol class="steps"><li data-step="1">PDF</li><li data-step="2">Dati</li><li data-step="3">Editor</li></ol>
+    <section id="step1">
+      <h1>Nuovo lavoro</h1><p>Inizia dal PDF che farà da base grafica.</p>
+      <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
+      <div class="saved">oppure riparti da <select id="wz-tpl"></select></div>
+    </section>
+    <section id="step2" hidden>
+      <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato.</p>
+      <div class="chosen"><img id="wz-thumb" alt=""><div><b id="wz-name"></b><small id="wz-size"></small></div><button id="wz-back">Cambia PDF</button></div>
+      <label class="drop" data-kind="data"><input type="file" id="wz-data" accept=".csv,.txt,.xlsx"><em>XLS</em><strong>Trascina qui Excel o CSV</strong><span>.xlsx, .csv o .txt · prima riga con i nomi dei campi</span></label>
+    </section>
+  </div>
+</div>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+<script src="/static/impose.js"></script>
+<script src="/static/wizard.js"></script>
+</body>
+</html>

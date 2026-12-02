@@ -1,0 +1,523 @@
+import base64
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+import zipfile
+from collections import defaultdict
+from functools import wraps
+from pathlib import Path
+
+from pikepdf import Pdf
+from pydantic import ValidationError
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
+from starlette.responses import FileResponse, JSONResponse, Response
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+from . import auth, data, db, engine, storage
+from .impose import Impose, Layout, impose
+from .pages import sequence
+
+raster_lock = threading.Semaphore(1)  # 1 CPU: una rasterizzazione alla volta
+
+MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "100")) * 1024 * 1024
+SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") == "1"
+STATIC = Path(__file__).resolve().parent.parent / "static"
+LIMITS = {
+    "job_page_limit": "Il lavoro supera il limite di pagine del piano",
+    "month_page_limit": "Limite mensile di pagine raggiunto",
+    "storage_limit": "Spazio del piano esaurito",
+    "user_limit": "Numero massimo di utenti raggiunto",
+}
+failures: dict[str, list[float]] = defaultdict(list)
+
+
+def fail(msg, code=400):
+    raise HTTPException(code, msg)
+
+
+def as_uuid(value) -> str:
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        fail("Identificativo non valido")
+
+
+def public(fn):
+    @wraps(fn)
+    async def wrapper(request):
+        # header custom obbligatorio: blocca le richieste cross-site (CSRF)
+        if request.method != "GET" and request.headers.get("x-requested-with") != "vdp":
+            fail("Richiesta rifiutata", 403)
+        if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
+            fail("File troppo grande", 413)
+        return await fn(request)
+
+    return wrapper
+
+
+def private(fn):
+    @wraps(fn)
+    async def wrapper(request):
+        session = auth.read(request.cookies.get("session", ""))
+        if not session:
+            fail("Accesso richiesto", 401)
+        with db.tx("API", session[1]) as q:
+            m = q("SELECT role FROM memberships WHERE user_id=%s AND tenant_id=%s", session)
+        if not m:
+            fail("Accesso revocato", 401)
+        request.state.user, request.state.tenant = session
+        request.state.role = m[0]["role"]
+        return await fn(request)
+
+    return public(wrapper)
+
+
+async def body(request) -> dict:
+    try:
+        b = await request.json()
+    except ValueError:
+        fail("JSON non valido")
+    return b if isinstance(b, dict) else fail("JSON non valido")
+
+
+def session_response(user, tenant):
+    r = JSONResponse({"ok": True})
+    r.set_cookie("session", auth.sign(str(user), str(tenant)), max_age=auth.SESSION_SECONDS,
+                 httponly=True, samesite="strict", secure=SECURE_COOKIE)
+    return r
+
+
+@public
+async def register(request):
+    b = await body(request)
+    email, pw = str(b.get("email", "")).strip().lower(), str(b.get("password", ""))
+    if "@" not in email or len(pw) < 10:
+        fail("Email valida e password di almeno 10 caratteri")
+    with db.tx("AUTH") as q:  # tutto o niente: un errore lascia l'invito utilizzabile
+        inv = q("UPDATE invitations SET accepted_at=now() WHERE token_hash=%s AND email=%s "
+                "AND accepted_at IS NULL AND expires_at>now() RETURNING tenant_id",
+                (auth.token_hash(str(b.get("token", ""))), email))
+        if not inv:
+            fail("Invito non valido o scaduto", 403)
+        if q("SELECT 1 FROM users WHERE lower(email)=%s", (email,)):
+            fail("Email già registrata")
+        tenant, role = inv[0]["tenant_id"], "operator"
+        if tenant is None:
+            tenant, role = str(uuid.uuid4()), "owner"
+            q("INSERT INTO tenants(id,name) VALUES (%s,%s)", (tenant, str(b.get("company") or email)[:100]))
+        user = q("INSERT INTO users(email,password_hash) VALUES (%s,%s) RETURNING id",
+                 (email, auth.hash_password(pw)))[0]["id"]
+        q("INSERT INTO memberships(tenant_id,user_id,role) VALUES (%s,%s,%s)", (tenant, user, role))
+    return session_response(user, tenant)
+
+
+@public
+async def login(request):
+    b = await body(request)
+    email = str(b.get("email", "")).strip().lower()
+    recent = failures[email] = [t for t in failures[email] if t > time.time() - 900]
+    if len(recent) >= 5:
+        fail("Troppi tentativi: riprova più tardi", 429)
+    with db.tx("AUTH") as q:
+        rows = q("SELECT u.id, u.password_hash, m.tenant_id FROM users u "
+                 "JOIN memberships m ON m.user_id=u.id WHERE lower(u.email)=%s LIMIT 1", (email,))
+    if not rows or not auth.verify_password(str(b.get("password", "")), rows[0]["password_hash"]):
+        recent.append(time.time())
+        fail("Credenziali errate", 401)
+    return session_response(rows[0]["id"], rows[0]["tenant_id"])
+
+
+@public
+async def logout(request):
+    r = JSONResponse({"ok": True})
+    r.delete_cookie("session")
+    return r
+
+
+@private
+async def me(request):
+    with db.tx("API", request.state.tenant) as q:
+        plan = q("SELECT t.name, p.max_job_pages, p.month_pages, p.max_storage, p.max_users "
+                 "FROM tenants t JOIN plans p ON p.id=t.plan_id WHERE t.id=%s", (request.state.tenant,))[0]
+        used = q("SELECT coalesce(sum(pages),0) AS n FROM jobs WHERE status<>'failed' "
+                 "AND created_at>=date_trunc('month',now())")[0]["n"]
+        space = q("SELECT coalesce(sum(bytes),0) AS n FROM assets")[0]["n"]
+    return JSONResponse({"role": request.state.role, **plan, "used_pages": int(used),
+                         "used_storage": int(space), "fonts": sorted(engine.fonts()),
+                         "barcodes": list(engine.BARCODES)})
+
+
+@private
+async def invite(request):
+    if request.state.role != "owner":
+        fail("Solo il titolare può invitare", 403)
+    email = str((await body(request)).get("email", "")).strip().lower()
+    if "@" not in email:
+        fail("Email non valida")
+    token = secrets.token_urlsafe(32)
+    with db.tx("AUTH") as q:
+        q("INSERT INTO invitations(token_hash,tenant_id,email,expires_at) "
+          "VALUES (%s,%s,%s,now()+interval '7 days')", (auth.token_hash(token), request.state.tenant, email))
+    return JSONResponse({"token": token})
+
+
+def normalize(path: Path):
+    """Appiattisce le pagine ruotate, conservando rifilo e fino a 20 mm di abbondanza."""
+    try:
+        with Pdf.open(path) as pdf:
+            rotated = any(int(p.obj.get("/Rotate", 0)) % 360 for p in pdf.pages)
+    except Exception as e:
+        raise engine.RenderError("PDF illeggibile o protetto") from e
+    if rotated:
+        flat = path.with_suffix(".flat.pdf")
+        try:
+            impose(path, flat, Impose(mode="none", bleed=20, marks=False))
+            flat.replace(path)
+        finally:
+            flat.unlink(missing_ok=True)
+
+
+def inspect(kind: str, path: Path, name: str) -> dict:
+    if kind == "pdf":
+        normalize(path)
+        return {"pages": engine.check_pdf(path)}
+    if kind == "data":
+        return data.analyze(path.read_bytes(), name)
+    if not zipfile.is_zipfile(path):
+        raise engine.RenderError("Serve un archivio ZIP")
+    with zipfile.ZipFile(path) as z:
+        if len(z.infolist()) > 20_000 or sum(i.file_size for i in z.infolist()) > 1_000_000_000:
+            raise engine.RenderError("ZIP troppo grande")
+        return {"files": len(z.infolist())}
+
+
+@private
+async def upload(request):
+    kind = request.path_params["kind"]
+    suffix = {"pdf": ".pdf", "data": "", "images": ".zip"}.get(kind)
+    if suffix is None:
+        fail("Tipo non valido", 404)
+    if not request.headers.get("content-length"):
+        fail("Lunghezza richiesta", 411)
+    async with request.form(max_files=1) as form:
+        f = form.get("file")
+        if not getattr(f, "filename", None):
+            fail("File mancante")
+        name = Path(f.filename).name
+        if kind == "data":
+            suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in (".csv", ".txt", ".xlsx") else ""
+        path = storage.new_path(request.state.tenant, suffix)
+        with path.open("wb") as out:
+            while chunk := await f.read(1 << 20):
+                out.write(chunk)
+    try:
+        meta = await run_in_threadpool(inspect, kind, path, name)
+    except ValueError as e:
+        path.unlink(missing_ok=True)
+        fail(str(e))
+    aid = storage.register("API", request.state.tenant, kind, path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+def asset(tenant, aid, *kinds) -> dict:
+    with db.tx("API", tenant) as q:
+        r = q("SELECT * FROM assets WHERE id=%s", (as_uuid(aid),))
+    if not r or r[0]["kind"] not in kinds or not r[0]["path"]:
+        fail("File non trovato", 404)
+    return r[0]
+
+
+@private
+async def assets(request):
+    with db.tx("API", request.state.tenant) as q:
+        r = q("SELECT id,kind,name,meta FROM assets WHERE path<>'' ORDER BY expires_at DESC LIMIT 100")
+    return JSONResponse([{**x, "id": str(x["id"])} for x in r])
+
+
+def rasterize(pdf: Path, page: int, dpi=150) -> bytes:
+    return rasterize_range(pdf, page, page, dpi)[0]
+
+
+def rasterize_range(pdf: Path, first: int, last: int, dpi: int) -> list[bytes]:
+    with raster_lock, tempfile.TemporaryDirectory() as td:
+        subprocess.run(["pdftoppm", "-cropbox", "-png", "-r", str(dpi), "-f", str(first), "-l", str(last),
+                        str(pdf), f"{td}/p"], check=True, timeout=60, capture_output=True)
+        return [p.read_bytes() for p in sorted(Path(td).glob("p-*.png"))]
+
+
+def page_number(value) -> int:
+    try:
+        return max(1, int(value))
+    except (TypeError, ValueError):
+        fail("Pagina non valida")
+
+
+@private
+async def page_png(request):
+    a = asset(request.state.tenant, request.path_params["id"], "pdf", "output")
+    try:
+        png = await run_in_threadpool(rasterize, Path(a["path"]), page_number(request.path_params["page"]))
+    except (subprocess.SubprocessError, OSError):
+        fail("Anteprima non disponibile")
+    return Response(png, media_type="image/png")
+
+
+def parse_spec(raw) -> engine.Spec:
+    try:
+        return engine.Spec.model_validate(raw)
+    except ValidationError as e:
+        err = e.errors()[0]
+        fail(f"Modello non valido: {'.'.join(map(str, err['loc']))}: {err['msg']}")
+
+
+def inputs(tenant, b):
+    pdf = asset(tenant, b.get("pdf_id"), "pdf")
+    engine.check_pdf(Path(pdf["path"]))
+    table = asset(tenant, b.get("data_id"), "data")
+    zipped = asset(tenant, b["images_id"], "images") if b.get("images_id") else None
+    return pdf, table, zipped
+
+
+@private
+async def preview(request):
+    b = await body(request)
+    spec = parse_spec(b.get("spec"))
+    pdf, table, zipped = inputs(request.state.tenant, b)
+    index, page = page_number(b.get("record")) - 1, page_number(b.get("page"))
+
+    def run():
+        cols, rows = data.read_table(Path(table["path"]).read_bytes(), table["name"])
+        i = min(index, len(rows) - 1)
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "o.pdf"
+            engine.render(Path(pdf["path"]), spec, cols, [rows[i]], out,
+                          Path(zipped["path"]) if zipped else None, first_index=i)
+            return rasterize(out, page)
+
+    try:
+        return Response(await run_in_threadpool(run), media_type="image/png")
+    except ValueError as e:
+        fail(str(e))
+    except subprocess.SubprocessError:
+        fail("Anteprima non disponibile")
+
+
+@private
+async def templates(request):
+    t = request.state.tenant
+    if request.method == "POST":
+        b = await body(request)
+        spec = parse_spec(b.get("spec"))
+        pdf = asset(t, b.get("pdf_id"), "pdf")
+        with db.tx("API", t) as q:
+            tid = q("INSERT INTO templates(tenant_id,name,pdf_id,spec) VALUES (%s,%s,%s,%s::jsonb) RETURNING id",
+                    (t, str(b.get("name") or "Senza nome")[:100], pdf["id"], spec.model_dump_json()))[0]["id"]
+        return JSONResponse({"id": str(tid)})
+    with db.tx("API", t) as q:
+        r = q("SELECT id,name,pdf_id,spec FROM templates ORDER BY name LIMIT 200")
+    return JSONResponse([{**x, "id": str(x["id"]), "pdf_id": str(x["pdf_id"])} for x in r])
+
+
+def enqueue(tenant, kind, input_id, pages, params, template_id=None, data_id=None) -> str:
+    with db.tx("API", tenant) as q:
+        return str(q("INSERT INTO jobs(tenant_id,kind,template_id,input_id,data_id,params,pages) "
+                     "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s) RETURNING id",
+                     (tenant, kind, template_id, input_id, data_id, json.dumps(params), pages))[0]["id"])
+
+
+def impose_inputs(tenant, b):
+    src = asset(tenant, b.get("input_id"), "pdf", "output")
+    try:
+        params = Impose.model_validate(b.get("params") or {})
+    except ValidationError as e:
+        err = e.errors()[0]
+        fail(f"Parametro non valido: {'.'.join(map(str, err['loc']))}: {err['msg']}")
+    # i file aggiuntivi si risolvono subito, sempre dentro il cliente corrente
+    extra = {o.input_id for o in params.ops if o.op == "insert"} | {o.input_id for o in params.overlays}
+    paths = {"": Path(src["path"])}
+    for aid in extra:
+        paths[aid] = Path(asset(tenant, aid, "pdf", "output")["path"])
+    return src, params, paths.__getitem__
+
+
+async def guarded(fn):
+    try:
+        return await run_in_threadpool(fn)
+    except ValueError as e:
+        fail(str(e))
+    except subprocess.SubprocessError:
+        fail("Anteprima non disponibile")
+
+
+b64 = lambda png: base64.b64encode(png).decode()
+
+
+@private
+async def impose_preview(request):
+    b = await body(request)
+    _, params, resolve = impose_inputs(request.state.tenant, b)
+    n = page_number(b.get("side"))
+
+    def run():
+        job = Layout(resolve, params)
+        try:
+            side = min(n, len(job.sides))
+            job.add_side(side - 1)
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / "s.pdf"
+                job.out.save(out)
+                x1, y1, x2, y2 = map(float, job.out.pages[0].mediabox)
+                dpi = max(20, min(110, int(1100 * 72 / max(x2 - x1, y2 - y1))))
+                return {**job.info(), "side": side, "png": b64(rasterize(out, 1, dpi))}
+        finally:
+            job.close()
+
+    return JSONResponse(await guarded(run))
+
+
+@private
+async def impose_thumbs(request):
+    """Miniature delle pagine dopo le modifiche (24 alla volta)."""
+    b = await body(request)
+    _, params, resolve = impose_inputs(request.state.tenant, b)
+    start = page_number(b.get("start"))
+
+    def run():
+        plain = params.model_copy(update={"mode": "none", "marks": False})
+        job = Layout(resolve, plain)
+        try:
+            first = min(start, job.total)
+            wanted = range(first - 1, min(first + 23, job.total))
+            job.b.prepare(wanted)
+            for i in wanted:
+                job.add_side(i)
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / "t.pdf"
+                job.out.save(out)
+                pngs = rasterize_range(out, 1, len(wanted), 24)
+            return {"total": job.total, "start": first, "thumbs": [b64(p) for p in pngs]}
+        finally:
+            job.close()
+
+    return JSONResponse(await guarded(run))
+
+
+@private
+async def bleed(request):
+    """Crea una copia del PDF con le abbondanze, da usare come base del lavoro."""
+    t = request.state.tenant
+    b = await body(request)
+    src = asset(t, b.get("pdf_id"), "pdf")
+    if len(src["meta"]["pages"]) > 500:
+        fail("Per PDF oltre 500 pagine usa un lavoro «Solo pagine»")
+    mode = b.get("mode")
+    try:
+        mm = float(b.get("mm"))
+    except (TypeError, ValueError):
+        fail("Misura non valida")
+    if not 0 < mm <= 20 or mode not in ("existing", "mirror", "scale"):
+        fail("Abbondanza non valida (0-20 mm)")
+    if mode == "existing":  # il file include già l'abbondanza: si definisce il rifilo
+        params = Impose(mode="none", marks=False, bleed=mm, trim_left=mm, trim_right=mm, trim_top=mm, trim_bottom=mm)
+    else:
+        params = Impose(mode="none", marks=False, bleed=mm, bleed_mode=mode)
+    path = storage.new_path(t, ".pdf")
+
+    def run():
+        impose(Path(src["path"]), path, params)
+        return {"pages": engine.check_pdf(path)}
+
+    try:
+        meta = await guarded(run)
+    except HTTPException:
+        path.unlink(missing_ok=True)
+        raise
+    name = f"{Path(src['name']).stem}_abb{mm:g}.pdf"
+    aid = storage.register("API", t, "pdf", path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def jobs(request):
+    t = request.state.tenant
+    if request.method == "GET":
+        with db.tx("API", t) as q:
+            r = q("SELECT id,kind,status,pages,done,error,output_id FROM jobs ORDER BY created_at DESC LIMIT 30")
+        return JSONResponse([{**x, "id": str(x["id"]),
+                              "output_id": x["output_id"] and str(x["output_id"])} for x in r])
+    b = await body(request)
+    if b.get("kind") == "impose":
+        src, params, resolve = impose_inputs(t, b)
+
+        def count():
+            job = Layout(resolve, params)  # valida layout e formati prima di accodare
+            try:
+                if job.sides:
+                    job.add_side(0)
+                return job.total
+            finally:
+                job.close()
+
+        pages = await guarded(count)
+        return JSONResponse({"id": enqueue(t, "impose", src["id"], pages, params.model_dump())})
+    spec = parse_spec(b.get("spec"))
+    pdf, table, zipped = inputs(t, b)
+    with db.tx("API", t) as q:  # il modello viene congelato insieme al lavoro
+        tid = q("INSERT INTO templates(tenant_id,name,pdf_id,spec) VALUES (%s,%s,%s,%s::jsonb) RETURNING id",
+                (t, f"job {pdf['name']}"[:100], pdf["id"], spec.model_dump_json()))[0]["id"]
+    params = {"spec": spec.model_dump(), "images_id": str(zipped["id"]) if zipped else None}
+    pages = table["meta"]["records"] * len(pdf["meta"]["pages"])
+    return JSONResponse({"id": enqueue(t, "vdp", pdf["id"], pages, params, tid, table["id"])})
+
+
+@private
+async def download(request):
+    a = asset(request.state.tenant, request.path_params["id"], "output")
+    return FileResponse(a["path"], filename=a["name"], media_type="application/pdf")
+
+
+async def on_http(request, exc):
+    return JSONResponse({"error": exc.detail}, exc.status_code)
+
+
+async def on_error(request, exc):
+    for key, msg in LIMITS.items():
+        if key in str(exc):
+            return JSONResponse({"error": msg}, 402)
+    return JSONResponse({"error": "Errore interno"}, 500)
+
+
+async def index(request):
+    return FileResponse(STATIC / "index.html")
+
+
+app = Starlette(
+    routes=[
+        Route("/", index),
+        Route("/api/register", register, methods=["POST"]),
+        Route("/api/login", login, methods=["POST"]),
+        Route("/api/logout", logout, methods=["POST"]),
+        Route("/api/me", me),
+        Route("/api/invites", invite, methods=["POST"]),
+        Route("/api/upload/{kind}", upload, methods=["POST"]),
+        Route("/api/assets", assets),
+        Route("/api/assets/{id}/page/{page}", page_png),
+        Route("/api/assets/{id}/download", download),
+        Route("/api/preview", preview, methods=["POST"]),
+        Route("/api/templates", templates, methods=["GET", "POST"]),
+        Route("/api/jobs", jobs, methods=["GET", "POST"]),
+        Route("/api/impose/preview", impose_preview, methods=["POST"]),
+        Route("/api/impose/thumbs", impose_thumbs, methods=["POST"]),
+        Route("/api/bleed", bleed, methods=["POST"]),
+        Mount("/static", StaticFiles(directory=STATIC)),
+    ],
+    exception_handlers={HTTPException: on_http, Exception: on_error},
+)
