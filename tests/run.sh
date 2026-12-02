@@ -10,7 +10,7 @@ B=/usr/lib/postgresql/16/bin
 if [ "$(id -u)" = 0 ]; then mkdir pg; chown postgres pg; chmod 755 "$T"; R="runuser -u postgres --"; else mkdir pg; R=""; fi
 $R $B/initdb -D "$T/pg/db" -U postgres -E UTF8 --locale=C >/dev/null 2>&1
 $R $B/pg_ctl -D "$T/pg/db" -o "-p 55432 -k $T/pg -c listen_addresses=''" -l "$T/pg/log" -w start >/dev/null
-trap 'kill $API $WORKER 2>/dev/null; $R $B/pg_ctl -D "$T/pg/db" stop >/dev/null' EXIT
+trap 'kill $API $WORKER 2>/dev/null || true; $R $B/pg_ctl -D "$T/pg/db" stop >/dev/null 2>&1 || true' EXIT
 PSQL="psql -h $T/pg -p 55432 -U postgres -q -v ON_ERROR_STOP=1"
 $PSQL -d postgres -c "CREATE DATABASE vdp"
 $PSQL -d vdp -f db/schema.sql
