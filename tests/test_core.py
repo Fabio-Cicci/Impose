@@ -4,12 +4,13 @@ import zipfile
 
 import pdfplumber
 import pytest
+from pikepdf import Array, Name, Pdf
 from openpyxl import Workbook
 from PIL import Image
 from reportlab.pdfgen import canvas
 
 from app import data, engine
-from app.engine import MM, Format, Spec, format_number
+from app.engine import MM, Element, Format, Spec, format_number
 from app.impose import Impose, impose, plan
 from app.pages import Op, parse_pages, sequence
 
@@ -226,3 +227,29 @@ def test_insert_other_file_and_overlay(tmp_path):
     with pdfplumber.open(tmp_path / "o.pdf") as p:
         assert len(p.pages) == 3 and "FONDO3" in p.pages[1].extract_text()
         assert "FONDO2" in p.pages[0].extract_text()
+
+
+def test_format_per_placeholder():
+    el = Element(**element(type="text", content="Totale <<importo>> (<<nome>>)",
+                           formats={"importo": {"thousands": ".", "suffix": " €", "decimal_in": "."}}))
+    col = {"importo": 0, "nome": 1}
+    assert engine.compose(el, ["1234.5", "Ana"], col, 0) == "Totale 1.234,50 € (Ana)"
+    with pytest.raises(engine.RenderError):
+        engine.compose(el, ["abc", "Ana"], col, 0)
+
+
+def test_spot_color_written_to_pdf(tmp_path):
+    el = Element(**element(type="text", source="n", style={"spot": "Pantone186", "cmyk": [0, 91, 76, 0]}))
+    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Mario"]], tmp_path / "o.pdf")
+    with Pdf.open(tmp_path / "o.pdf") as p:
+        spots = [str(o[1]) for o in p.objects if isinstance(o, Array) and len(o) > 1 and o[0] == Name.Separation]
+    assert any("Pantone186" in s for s in spots), spots
+
+
+def test_font_preflight(tmp_path):
+    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(make_pdf(tmp_path / "h.pdf"))}
+    assert fonts == {"Helvetica": False}  # standard non incorporato: va segnalato
+    el = Element(**element(type="text", source="n"))  # testo renderizzato con DejaVu incorporato
+    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Mario"]], tmp_path / "o.pdf")
+    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
+    assert fonts == {"DejaVuSans": True, "Helvetica": False}, fonts

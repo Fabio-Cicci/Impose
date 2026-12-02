@@ -7,12 +7,24 @@
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<form id="auth" hidden>
+<form id="auth" class="auth-card" hidden>
   <h1>VDP Studio</h1>
   <input name="email" type="email" placeholder="Email" required>
   <input name="password" type="password" placeholder="Password" required>
   <input name="company" placeholder="Azienda" id="company" hidden>
   <button>Entra</button>
+  <a href="#" id="forgot-link" class="link">Password dimenticata?</a>
+</form>
+<form id="forgotform" class="auth-card" hidden>
+  <h1>Recupero password</h1>
+  <input name="email" type="email" placeholder="Email" required>
+  <button>Invia il link</button>
+  <a href="#" class="link back">Torna all'accesso</a>
+</form>
+<form id="resetform" class="auth-card" hidden>
+  <h1>Nuova password</h1>
+  <input name="password" type="password" placeholder="Nuova password (min. 10 caratteri)" minlength="10" required>
+  <button>Imposta password</button>
 </form>
 <div id="app" hidden>
   <header>

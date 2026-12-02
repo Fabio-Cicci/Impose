@@ -14,16 +14,16 @@ button, .btn { cursor: pointer; font-weight: 550 }
 button:hover, .btn:hover { border-color: var(--brand); box-shadow: 0 2px 10px #5b5bf71f }
 button:active, .btn:active { transform: translateY(1px) }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px }
-.primary, #auth button { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 4px 14px #7c5cf655 }
-.primary:hover, #auth button:hover { filter: brightness(1.07); border-color: transparent }
+.primary, .auth-card button { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 4px 14px #7c5cf655 }
+.primary:hover, .auth-card button:hover { filter: brightness(1.07); border-color: transparent }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--brand) }
 a { color: var(--brand); font-weight: 600 }
 
 /* accesso */
-body:has(#auth:not([hidden])) { background: radial-gradient(900px 500px at 15% 0, #5b5bf766, transparent), radial-gradient(900px 600px at 100% 100%, #a855f755, transparent), var(--bg); min-height: 100vh }
-#auth { max-width: 360px; margin: 0 auto; position: relative; top: 14vh; display: grid; gap: 12px; background: #fff; padding: 34px; border-radius: 20px; box-shadow: 0 30px 80px #0007 }
-#auth h1 { margin: 0 0 8px; font-size: 26px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent }
-#auth input, #auth button { padding: 11px 13px }
+body:has(.auth-card:not([hidden])) { background: radial-gradient(900px 500px at 15% 0, #5b5bf766, transparent), radial-gradient(900px 600px at 100% 100%, #a855f755, transparent), var(--bg); min-height: 100vh }
+.auth-card { max-width: 360px; margin: 0 auto; position: relative; top: 14vh; display: grid; gap: 12px; background: #fff; padding: 34px; border-radius: 20px; box-shadow: 0 30px 80px #0007 }
+.auth-card h1 { margin: 0 0 8px; font-size: 26px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent }
+.auth-card input, .auth-card button { padding: 11px 13px }
 
 /* struttura */
 #app { display: grid; grid: auto 1fr / 270px 1fr 320px; height: 100vh }
@@ -130,3 +130,6 @@ dialog { border: 0; border-radius: 16px; padding: 22px; box-shadow: 0 30px 80px 
 dialog::backdrop { background: #0f122299; backdrop-filter: blur(3px) }
 dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bg); color: #fff; padding: 12px 18px; border-radius: 12px; border-left: 4px solid var(--brand2); box-shadow: 0 14px 40px #0006; max-width: 80vw; white-space: pre-line; z-index: 9 }
+
+.link { font-size: 13px; text-align: center; color: var(--brand); text-decoration: none }
+[hidden] { display: none !important }

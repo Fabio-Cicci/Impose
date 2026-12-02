@@ -7,7 +7,7 @@ SaaS multi-cliente per stampa a dati variabili e impose. VPS minimo: 1 CPU / 2 G
 - Test: `sh tests/run.sh` (PostgreSQL 16, poppler-utils, Playwright).
 - `tests/shim/psycopg` sostituisce il driver reale solo nei test offline.
 - Da fare: collaudo di Docker e psycopg reale sul VPS; DataMatrix, PDF417, Aztec (libzint);
-  formato numerico per ogni segnaposto; pagamenti; recupero password; tinte piatte.
+  pagamenti; imposizione manuale.
 - Limiti noti: vedi `README.md`.
 
 Rispondere in italiano, in modo conciso, mostrando prima il codice.

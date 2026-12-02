@@ -1,7 +1,8 @@
 const $ = s => document.querySelector(s);
 let PX = 96 / 25.4; // pixel per mm, in base allo zoom
 const state = { pdf: null, data: null, images: null, elements: [], selected: null, me: null };
-const invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+const hashParams = new URLSearchParams(location.hash.slice(1));
+const invite = hashParams.get("invite"), resetToken = hashParams.get("reset");
 
 // textContent/value ovunque: nomi di colonne e file sono input non fidati
 function h(tag, props = {}, ...kids) {
@@ -31,9 +32,16 @@ async function api(url, body, method) {
   return r.headers.get("content-type").startsWith("image/") ? r.blob() : r.json();
 }
 
+function authMode(mode) { // login | forgot | reset
+  $("#auth").hidden = mode !== "login";
+  $("#forgotform").hidden = mode !== "forgot";
+  $("#resetform").hidden = mode !== "reset";
+}
 function showAuth() {
-  $("#app").hidden = true; $("#auth").hidden = false; $("#wizard").hidden = true;
+  $("#app").hidden = true; $("#wizard").hidden = true;
+  authMode(resetToken ? "reset" : "login");
   $("#company").hidden = !invite;
+  $("#forgot-link").hidden = !!invite;
   $("#auth button").textContent = invite ? "Registrati con l'invito" : "Entra";
 }
 $("#auth").onsubmit = async e => {
@@ -41,6 +49,19 @@ $("#auth").onsubmit = async e => {
   const b = Object.fromEntries(new FormData(e.target));
   await api(invite ? "register" : "login", { ...b, token: invite });
   if (invite) location.href = "/"; else start();
+};
+$("#forgot-link").onclick = e => { e.preventDefault(); authMode("forgot"); };
+document.querySelectorAll(".back").forEach(a => a.onclick = e => { e.preventDefault(); location.hash = ""; authMode("login"); });
+$("#forgotform").onsubmit = async e => {
+  e.preventDefault();
+  await api("password/forgot", Object.fromEntries(new FormData(e.target)));
+  toast("Se l'indirizzo è registrato, riceverai il link per reimpostare la password");
+  authMode("login");
+};
+$("#resetform").onsubmit = async e => {
+  e.preventDefault();
+  await api("password/reset", { token: resetToken, password: new FormData(e.target).get("password") });
+  location.href = "/"; // torna all'accesso con la nuova password
 };
 
 async function start() {
@@ -63,6 +84,7 @@ for (const kind of ["pdf", "data", "images"]) {
     f.append("file", e.target.files[0]);
     e.target.value = "";
     state[kind] = await api("upload/" + kind, f);
+    if (state[kind].meta?.warnings?.length) toast(state[kind].meta.warnings.join(" · "));
     if (kind === "pdf") { state.elements = []; state.selected = null; $("#page").value = 1; showPage(); }
     if (kind === "data") columns();
     files(); loadAssets(); draw();
@@ -74,6 +96,8 @@ function files() {
 }
 
 const TYPES = { text: "Testo", number: "Numero", barcode: "Codice a barre", image: "Immagine" };
+const FORMATS = { "": "Testo così com'è", 2: "1.234,50", 0: "1.234" };
+const FORMAT_BASE = { decimal: ",", pad: 0, prefix: "", suffix: "" };
 function select(options, value, onchange) {
   const s = h("select", {}, ...Object.entries(options).map(([v, t]) => h("option", { value: v }, t)));
   s.value = value; s.onchange = () => onchange(s.value);
@@ -200,7 +224,23 @@ function props() {
       choice("Se non entra", el, "overflow", { shrink: "Riduci", wrap: "A capo", error: "Segnala errore" }),
       );
   }
-  if (textual || el.type === "barcode") ["C", "M", "Y", "K"].forEach((n, i) => out.push(input(n + " %", el.style.cmyk, i, "number")));
+  if (textual || el.type === "barcode") {
+    ["C", "M", "Y", "K"].forEach((n, i) => out.push(input(n + " %", el.style.cmyk, i, "number")));
+    out.push(input("Tinta piatta (nome)", el.style, "spot"));
+  }
+  // formato numerico per ogni segnaposto del testo libero (colonne non numeriche comprese)
+  const placeholders = [...new Set([...el.content.matchAll(/<<([^<>]+)>>/g)].map(m => m[1].trim()))]
+    .filter(n => n !== "numeratore" && !(el.type === "number" && n === el.source)); // il numero principale ha i suoi controlli
+  for (const n of placeholders) {
+    const cur = el.formats?.[n];
+    const decimalIn = (state.data?.meta.columns || []).find(c => c.name === n)?.decimal_in || ",";
+    out.push(row(`<<${n}>> formato`, select(FORMATS, cur ? String(cur.decimals) : "", v => {
+      el.formats = { ...el.formats };
+      if (v === "") delete el.formats[n];
+      else el.formats[n] = { ...FORMAT_BASE, thousands: ".", decimals: Number(v), decimal_in: decimalIn };
+      draw(); props();
+    })));
+  }
   if (el.type === "number") {
     out.push(choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto", ",": "Virgola", " ": "Spazio" }),
       choice("Decimale", el.format, "decimal", { ",": "Virgola", ".": "Punto" }),

@@ -1,7 +1,9 @@
 """Browser reale contro API, worker e PostgreSQL veri."""
 import os
+import re
 import sys
 import time
+from email import message_from_bytes, policy
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -146,5 +148,23 @@ with sync_playwright() as p:
     print("quota:", over)
     assert over[-1] == 402, over
     assert page.evaluate("async () => (await fetch('/api/logout', {method: 'POST'})).status") == 403
+    # recupero password: il link arriva nella casella (qui: trasporto file), poi si accede con la nuova
+    page.context.clear_cookies()
+    page.goto(os.environ["BASE_URL"] + "/")
+    page.click("#forgot-link")
+    page.fill("#forgotform [name=email]", "test@example.com")
+    page.click("#forgotform button")
+    expect(page.locator("#toast")).to_contain_text("riceverai")
+    mails = list(Path(os.environ["MAIL_OUTBOX"]).glob("*.eml"))
+    assert len(mails) == 1, mails
+    token = re.search(r"#reset=([\w-]+)", message_from_bytes(mails[0].read_bytes(), policy=policy.default).get_content()).group(1)
+    page.goto("about:blank")  # come un link da email: pagina nuova, non solo cambio di hash
+    page.goto(f"{os.environ['BASE_URL']}/#reset={token}")
+    page.fill("#resetform [name=password]", "nuova-password-123")
+    page.click("#resetform button")
+    page.fill("#auth [name=email]", "test@example.com")
+    page.fill("#auth [name=password]", "nuova-password-123")
+    page.click("#auth button")
+    expect(page.locator("#quota")).to_contain_text("Tipografia Prova")
     assert not errors, errors
 print("E2E OK")

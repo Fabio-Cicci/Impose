@@ -10,6 +10,8 @@ x-app: &app
     API_DSN: postgresql://vdp_api:${DB_PASSWORD:?}@db/vdp
     AUTH_DSN: postgresql://vdp_auth:${DB_PASSWORD}@db/vdp
     WORKER_DSN: postgresql://vdp_worker:${DB_PASSWORD}@db/vdp
+    GMAIL_USER: ${GMAIL_USER:-}
+    GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
 
 services:
   db:

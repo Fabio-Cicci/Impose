@@ -8,6 +8,8 @@ DOMAIN=vdp.tuodominio.it
 SECRET_KEY=$(openssl rand -hex 32)
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 DB_PASSWORD=$(openssl rand -hex 24)
+GMAIL_USER=tuoindirizzo@gmail.com
+GMAIL_APP_PASSWORD=xxxxxxxxxxxxxxxx   # password per le app di Google (verifica in due passaggi)
 EOF
 chmod 600 .env
 mkdir -p fonts            # TTF aggiuntivi
@@ -16,6 +18,20 @@ docker compose exec api python -m app.admin cliente@esempio.it   # primo invito
 ```
 
 Con 2 GB di RAM aggiungere 2-4 GB di swap.
+
+## Aggiornare un'installazione esistente
+
+Il recupero password richiede una tabella nuova (eseguire una volta come `postgres`, database `vdp`):
+
+```sql
+CREATE TABLE password_resets (
+  token_hash text PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz
+);
+GRANT SELECT, INSERT, UPDATE ON password_resets TO app_auth;
+```
 
 ## Backup
 
@@ -26,14 +42,16 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 ## Limiti attuali
 
 - Barcode: Code128, GS1-128, Code39, EAN-13/8, UPC-A, ITF, QR. Mancano DataMatrix, PDF417, Aztec (richiedono libzint).
-- I font non incorporati nel PDF caricato restano tali: manca un preflight del fondo.
+- I font non incorporati nel PDF caricato vengono segnalati all'upload, ma non bloccano il lavoro.
 - Annotazioni e campi modulo dei PDF non vengono riportati nell'impose.
 - Docker e il driver psycopg reale non sono ancora stati provati: fare un collaudo sul VPS.
-- Solo font TTF; niente tinte piatte, PDF/VT, .xls.
+- Solo font TTF; tinte piatte come colore Separation con CMYK di riferimento; niente PDF/VT, .xls.
 - Impose: mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.
 - Le sequenze salvate di impose restano nel browser.
 - Pagamenti non collegati; i limiti si cambiano nella tabella `plans`.
 - Un utente appartiene a un solo cliente.
+- Dopo un reset password le sessioni già aperte restano valide fino alla scadenza (12 h).
+- Recupero password via Gmail: il link vale un'ora. Senza `GMAIL_*` la richiesta risponde 503.
 - Il rendering di anteprima gira nel processo API.
 
 ## Test

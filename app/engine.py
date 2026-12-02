@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode import createBarcodeDrawing
 from reportlab.graphics.shapes import STATE_DEFAULTS
-from reportlab.lib.colors import CMYKColor
+from reportlab.lib.colors import CMYKColor, CMYKColorSep
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -43,7 +43,8 @@ class Box(BaseModel):
 class Style(BaseModel):
     font: str = "DejaVuSans"
     size: float = Field(11, gt=1, le=500)
-    cmyk: tuple[float, float, float, float] = (0, 0, 0, 100)
+    cmyk: tuple[float, float, float, float] = (0, 0, 0, 100)  # anche alternativa della tinta piatta
+    spot: str = Field("", max_length=40)  # nome della tinta piatta (es. Pantone 186 C)
     align: Literal["left", "center", "right"] = "left"
 
 
@@ -72,6 +73,7 @@ class Element(BaseModel):
     style: Style = Style()
     format: Format = Format()
     counter: Counter = Counter()
+    formats: dict[str, Format] = Field({}, max_length=20)  # formato numerico per colonna, nel testo libero
     symbology: str = "code128"
     show_text: bool = True
     overflow: Literal["shrink", "wrap", "error"] = "shrink"
@@ -84,6 +86,11 @@ class Spec(BaseModel):
 def fonts() -> dict[str, Path]:
     """Solo TTF: sono gli unici incorporati in modo affidabile."""
     return {p.stem: p for d in FONT_DIRS for p in sorted(d.rglob("*.ttf"))}
+
+
+def _ink(style: Style):
+    c, m, y, k = (v / 100 for v in style.cmyk)
+    return CMYKColorSep(c, m, y, k, spotName=style.spot) if style.spot else CMYKColor(c, m, y, k)
 
 
 def _font(name: str) -> str:
@@ -141,6 +148,8 @@ def compose(el: Element, row: list[str], col: dict[str, int], index: int) -> str
                 v = format_number(v, el.format)
             elif name == el.source and el.type == "text" and v:
                 v = el.format.prefix + v + el.format.suffix
+            elif name in el.formats and v:
+                v = format_number(v, el.formats[name])  # formato proprio del segnaposto
         values.append(v)
         return v
 
@@ -188,7 +197,7 @@ def _draw_text(c, el: Element, text: str, w: float, h: float):
         size *= h / (leading * len(lines))
         leading = size * 1.2
     c.setFont(font, size)
-    c.setFillColor(CMYKColor(*(v / 100 for v in el.style.cmyk)))
+    c.setFillColor(_ink(el.style))
     y = h - size * 0.95
     for line in lines:
         if el.style.align == "right":
@@ -225,7 +234,7 @@ def _draw_barcode(c, el: Element, value: str, w: float, h: float):
         raise RenderError(f"code39: caratteri non ammessi in {value!r}")
     elif sym in ("code128", "gs1-128") and not all(32 <= ord(ch) < 127 for ch in value):
         raise RenderError(f"{sym}: solo ASCII stampabile, ricevuto {value!r}")
-    color = CMYKColor(*(v / 100 for v in el.style.cmyk))
+    color = _ink(el.style)
     kw = {"value": value, "barFillColor": color}
     if sym == "qr":
         kw.update(barLevel="M", barBorder=4)
@@ -293,6 +302,40 @@ class Images:
                 raise RenderError(f"Immagine illeggibile: {name!r}") from e
             self.cache[key] = str(path)
         return self.cache[key]
+
+
+FONT_FILES = ("/FontFile", "/FontFile2", "/FontFile3")
+
+
+def check_fonts(path: Path) -> list[dict]:
+    """Font usati dal PDF (anche nei moduli) e se sono incorporati."""
+    found: dict[str, bool] = {}
+    seen: set[tuple[int, int]] = set()
+    try:
+        with Pdf.open(path) as pdf:
+            stack = [p.resources for p in pdf.pages]
+            while stack:
+                res = stack.pop()
+                if res is None or not res.keys():
+                    continue
+                if res.is_indirect:
+                    if res.objgen in seen:
+                        continue
+                    seen.add(res.objgen)
+                for f in (res.get("/Font") or {}).values():
+                    kind = str(f.get("/Subtype", ""))
+                    desc = f.get("/FontDescriptor")
+                    if kind == "/Type0":
+                        desc = f.DescendantFonts[0].get("/FontDescriptor")
+                    name = re.sub(r"^[A-Z]{6}\+", "", str(f.get("/BaseFont", "?"))[1:])
+                    embedded = kind == "/Type3" or (desc is not None and any(k in desc for k in FONT_FILES))
+                    found[name] = found.get(name, True) and embedded
+                for x in (res.get("/XObject") or {}).values():
+                    if x.get("/Subtype") == "/Form":
+                        stack.append(x.get("/Resources"))
+    except Exception as e:
+        raise RenderError("PDF illeggibile o protetto") from e
+    return [{"name": n, "embedded": e} for n, e in sorted(found.items())]
 
 
 def check_pdf(path: Path) -> list[dict]:

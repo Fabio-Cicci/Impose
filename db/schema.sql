@@ -35,6 +35,12 @@ CREATE TABLE invitations (
   expires_at  timestamptz NOT NULL,
   accepted_at timestamptz
 );
+CREATE TABLE password_resets (
+  token_hash text PRIMARY KEY,                  -- mai il token in chiaro
+  user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  used_at    timestamptz
+);
 CREATE TABLE assets (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id  uuid NOT NULL REFERENCES tenants,
@@ -134,7 +140,7 @@ GRANT SELECT, INSERT, UPDATE ON assets TO app_worker;
 GRANT SELECT ON templates TO app_worker;
 GRANT SELECT ON plans, tenants TO app_worker, app_auth;
 GRANT INSERT ON tenants TO app_auth;
-GRANT SELECT, INSERT, UPDATE ON users, memberships, invitations TO app_auth;
+GRANT SELECT, INSERT, UPDATE ON users, memberships, invitations, password_resets TO app_auth;
 
 -- L'API esegue in ogni transazione: SET LOCAL app.tenant_id = '<uuid>'
 CREATE FUNCTION current_tenant() RETURNS uuid LANGUAGE sql STABLE

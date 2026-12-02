@@ -17,7 +17,7 @@ $PSQL -d vdp -f db/schema.sql
 POSTGRES_USER=postgres POSTGRES_DB=vdp DB_PASSWORD=abc123 PGHOST="$T/pg" PGPORT=55432 sh db/logins.sh
 
 export PYTHONPATH="$T:$T/tests/shim" DATA_DIR="$T/files" OUT="$T/out" SECURE_COOKIE=0
-export SECRET_KEY=chiave-di-test-lunga-almeno-32-caratteri BASE_URL=http://127.0.0.1:8765
+export SECRET_KEY=chiave-di-test-lunga-almeno-32-caratteri BASE_URL=http://127.0.0.1:8765 MAIL_TRANSPORT=file MAIL_OUTBOX="$OUT/mail" GMAIL_USER=vdp-test@localhost
 for r in api auth worker; do
   U=$(echo $r | tr a-z A-Z)
   export ${U}_DSN="host=$T/pg port=55432 dbname=vdp user=vdp_$r password=abc123"
