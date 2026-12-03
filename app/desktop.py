@@ -27,6 +27,15 @@ def _wait(port: int, timeout: float = 15.0) -> None:
     raise RuntimeError("Server locale non avviato")
 
 
+def _install_secret(root) -> str:
+    """Chiave di firma delle sessioni: una per installazione, creata al primo avvio, mai nel repo."""
+    path = root / "secret.key"
+    if not path.exists():
+        path.write_text(secrets.token_urlsafe(48))
+        os.chmod(path, 0o600)
+    return path.read_text().strip()
+
+
 def start_backend() -> tuple[int, str]:
     """Avvia server e worker. Restituisce porta e token della sessione."""
     token = secrets.token_urlsafe(32)  # un token per avvio: sblocca il canale /api/desktop/
@@ -35,6 +44,7 @@ def start_backend() -> tuple[int, str]:
     root.mkdir(parents=True, exist_ok=True)
     os.environ.update({
         "DESKTOP_TOKEN": token,
+        "SECRET_KEY": _install_secret(root),
         "DB_BACKEND": "sqlite",
         "DB_PATH": str(root / "vdp.sqlite3"),
         "DATA_DIR": str(root / "files"),
