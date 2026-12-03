@@ -1,5 +1,5 @@
 // Vista "Impose e pagine": miniature a sinistra, foglio al centro, impostazioni a destra.
-const imp = { ops: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0 };
+const imp = { ops: [], redo: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0 };
 const form = $("#impose");
 const val = name => form.elements[name].value;
 const num = name => Number(val(name)) || 0;
@@ -53,43 +53,49 @@ async function update() {
   if (!val("input_id") || $("#iview").hidden) return;
   await Promise.allSettled([thumbs(), sheet()]);
 }
+const GRIDS = ["#thumbs", "#sortgrid"]; // pannello laterale e finestra "Ordina pagine"
+function tile(png, n) {
+  const d = h("figure", { className: imp.selected.has(n) ? "on" : "" },
+    h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
+  // trascinamento: sposta la pagina prima o dopo quella di destinazione (metà sinistra/destra)
+  d.draggable = true;
+  d.ondragstart = e => e.dataTransfer.setData("text/plain", String(n));
+  d.ondragover = e => {
+    e.preventDefault();
+    const r = d.getBoundingClientRect();
+    d.dataset.side = e.clientX > r.left + r.width / 2 ? "after" : "before";
+  };
+  d.ondragleave = () => delete d.dataset.side;
+  d.ondrop = e => {
+    e.preventDefault();
+    const from = Number(e.dataTransfer.getData("text/plain")), side = d.dataset.side;
+    delete d.dataset.side;
+    const at = n + (side === "after" ? 1 : 0);
+    if (!from || at === from || at === from + 1) return; // stessa posizione
+    push({ op: "move", pages: String(from), at, count: 1 });
+    imp.selected.clear(); changed();
+  };
+  d.onclick = e => {
+    if (e.shiftKey && imp.last) for (let i = Math.min(n, imp.last); i <= Math.max(n, imp.last); i++) imp.selected.add(i);
+    else imp.selected.has(n) ? imp.selected.delete(n) : imp.selected.add(n);
+    imp.last = n;
+    paintSelection();
+  };
+  return d;
+}
+function paintSelection() {
+  for (const g of GRIDS) for (const c of $(g).children) c.classList.toggle("on", imp.selected.has(Number(c.querySelector("figcaption").textContent)));
+  $("#range").value = ranges(imp.selected);
+  $("#sortrange").textContent = `${imp.start}-${imp.start + $("#thumbs").children.length - 1} di ${imp.total} · selezionate: ${imp.selected.size}`;
+}
 async function thumbs() {
   const token = ++imp.thumbToken;
   const r = await api("impose/thumbs", request({ start: imp.start }));
   if (token !== imp.thumbToken) return;
   Object.assign(imp, { total: r.total, start: r.start });
-  $("#thumbs").replaceChildren(...r.thumbs.map((png, k) => {
-    const n = r.start + k;
-    const d = h("figure", { className: imp.selected.has(n) ? "on" : "" },
-      h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
-    // trascinamento: sposta la pagina prima o dopo quella di destinazione (metà sinistra/destra)
-    d.draggable = true;
-    d.ondragstart = e => e.dataTransfer.setData("text/plain", String(n));
-    d.ondragover = e => {
-      e.preventDefault();
-      const r = d.getBoundingClientRect();
-      d.dataset.side = e.clientX > r.left + r.width / 2 ? "after" : "before";
-    };
-    d.ondragleave = () => delete d.dataset.side;
-    d.ondrop = e => {
-      e.preventDefault();
-      const from = Number(e.dataTransfer.getData("text/plain")), side = d.dataset.side;
-      delete d.dataset.side;
-      const at = n + (side === "after" ? 1 : 0);
-      if (!from || at === from || at === from + 1) return; // stessa posizione
-      imp.ops.push({ op: "move", pages: String(from), at, count: 1 });
-      imp.selected.clear(); changed();
-    };
-    d.onclick = e => {
-      if (e.shiftKey && imp.last) for (let i = Math.min(n, imp.last); i <= Math.max(n, imp.last); i++) imp.selected.add(i);
-      else imp.selected.has(n) ? imp.selected.delete(n) : imp.selected.add(n);
-      imp.last = n;
-      [...$("#thumbs").children].forEach((c, i) => c.classList.toggle("on", imp.selected.has(r.start + i)));
-      $("#range").value = ranges(imp.selected);
-    };
-    return d;
-  }));
+  for (const g of GRIDS) $(g).replaceChildren(...r.thumbs.map((png, k) => tile(png, r.start + k)));
   $("#thumbinfo").textContent = `${r.start}-${r.start + r.thumbs.length - 1} di ${r.total}`;
+  paintSelection();
 }
 async function sheet() {
   const token = ++imp.token;
@@ -141,12 +147,15 @@ for (const b of document.querySelectorAll("[data-op]")) {
     if (op === "rotate") o.angle = Number($("#angle").value);
     if (op === "insert") Object.assign(o, { input_id: $("#insert_id").value, pages: $("#insert_pages").value });
     if (op === "shuffle") { o.rule = $("#rule").value; o.pages = ""; if (!o.rule) return toast("Scrivi la regola, es. 4 1 2 3"); }
-    imp.ops.push(o);
+    push(o);
     imp.selected.clear(); $("#range").value = "";
     changed();
   };
 }
-$("#undo").onclick = () => { imp.ops.pop(); changed(); };
+function push(o) { imp.redo = []; imp.ops.push(o); }
+function undo() { if (imp.ops.length) imp.redo.push(imp.ops.pop()); imp.selected.clear(); changed(); }
+function redo() { if (imp.redo.length) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); }
+$("#undo").onclick = undo;
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
 const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); };
@@ -208,3 +217,43 @@ function view(name) {
 }
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => view(b.dataset.view);
 listPresets(); modeFields();
+
+// ---- finestra "Ordina pagine": riusa le operazioni del pannello, senza duplicarne la logica
+const sortdlg = $("#sortdlg"), bleeddlg = $("#impbleeddlg");
+let sortSnapshot = null;
+$("#sortopen").onclick = () => {
+  if (!val("input_id")) return toast("Scegli un PDF");
+  sortSnapshot = structuredClone(imp.ops);
+  sortdlg.showModal();
+  thumbs();
+};
+for (const b of document.querySelectorAll("[data-sort]")) b.onclick = () => {
+  const op = b.dataset.sort, sel = ranges(imp.selected);
+  if (!sel && op !== "reverse") return toast("Seleziona le pagine");
+  $("#range").value = sel;
+  if (op === "rotate") $("#angle").value = "180";
+  if (op === "insert_blank") $("#at").value = Math.min(...imp.selected) || 1;
+  document.querySelector(`#ileft [data-op=${op}]`).click(); // stessa logica del pannello
+};
+$("#sortauto").onclick = () => { imp.ops = imp.ops.filter(o => !["move", "shuffle"].includes(o.op)); imp.redo = []; imp.selected.clear(); changed(); };
+$("#sortundo").onclick = undo;
+$("#sortredo").onclick = redo;
+$("#sortprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
+$("#sortnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
+$("#sortok").onclick = () => sortdlg.close();
+$("#sortcancel").onclick = () => { imp.ops = sortSnapshot; imp.redo = []; changed(); sortdlg.close(); };
+sortdlg.addEventListener("close", () => { imp.selected.clear(); $("#range").value = ""; });
+
+// ---- "Abbondanze" dalla vista impose: stessi campi delle impostazioni
+$("#impbleedopen").onclick = () => {
+  bleeddlg.querySelector("[name=bmm]").value = num("bleed");
+  bleeddlg.querySelector("[name=bmethod]").value = val("bleed_mode");
+  bleeddlg.showModal();
+};
+$("#impbleedok").onclick = e => {
+  e.preventDefault();
+  form.elements.bleed.value = bleeddlg.querySelector("[name=bmm]").value;
+  form.elements.bleed_mode.value = bleeddlg.querySelector("[name=bmethod]").value;
+  bleeddlg.close(); changed();
+};
+$("#impbleedcancel").onclick = () => bleeddlg.close();

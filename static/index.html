@@ -77,6 +77,7 @@
     <aside id="ileft">
       <h2>Pagine</h2>
       <input id="range" placeholder="1-3,5,ultima · pari · dispari">
+      <div class="row"><button id="sortopen" class="primary">Ordina pagine…</button><button id="impbleedopen">Abbondanze…</button></div>
       <div class="tools">
         <button data-op="delete">Elimina</button><button data-op="duplicate">Duplica</button>
         <select id="angle"><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><button data-op="rotate">Ruota</button><button data-op="reverse">Inverti</button>
@@ -193,6 +194,30 @@
     </section>
   </div>
 </div>
+<dialog id="sortdlg" class="wide">
+  <h2>Ordina pagine</h2>
+  <div class="dlg-tools">
+    <button data-sort="rotate">Ruota 180°</button>
+    <button data-sort="insert_blank">Bianca prima</button>
+    <button data-sort="duplicate">Duplica</button>
+    <button data-sort="delete">Elimina</button>
+    <button data-sort="reverse">Inverti</button>
+    <button id="sortauto">Ordine automatico</button>
+    <button id="sortundo">Annulla</button><button id="sortredo">Ripeti</button>
+  </div>
+  <div class="row"><button id="sortprev">◀</button><span id="sortrange"></span><button id="sortnext">▶</button></div>
+  <div id="sortgrid"></div>
+  <p class="hint">Clic per selezionare, Maiusc+clic per un intervallo, trascina per spostare una pagina.</p>
+  <div class="dlg-f"><button id="sortcancel">Chiudi senza applicare</button><button id="sortok" class="primary">Applica</button></div>
+</dialog>
+<dialog id="impbleeddlg">
+  <h2>Abbondanze</h2>
+  <label>Misura mm <input name="bmm" type="number" step="0.5" min="0" max="20" value="3"></label>
+  <label>Metodo <select name="bmethod"><option value="existing">Già nel PDF (solo rifilo)</option>
+    <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
+  <p class="hint">Si applica a tutte le pagine del lavoro.</p>
+  <div class="dlg-f"><button id="impbleedcancel">Annulla</button><button id="impbleedok" class="primary">Applica</button></div>
+</dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>
 <script src="/static/impose.js"></script>
