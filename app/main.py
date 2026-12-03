@@ -207,8 +207,9 @@ async def invite(request):
     return JSONResponse({"token": token})
 
 
-def normalize(path: Path):
-    """Appiattisce le pagine ruotate, conservando rifilo e fino a 20 mm di abbondanza."""
+def normalize(path: Path, password: str = ""):
+    """Sblocca, appiattisce le pagine ruotate, conservando rifilo e fino a 20 mm di abbondanza."""
+    engine.unlock(path, password)
     try:
         with Pdf.open(path) as pdf:
             rotated = any(int(p.obj.get("/Rotate", 0)) % 360 for p in pdf.pages)
@@ -223,9 +224,9 @@ def normalize(path: Path):
             flat.unlink(missing_ok=True)
 
 
-def inspect(kind: str, path: Path, name: str) -> dict:
+def inspect(kind: str, path: Path, name: str, password: str = "") -> dict:
     if kind == "pdf":
-        normalize(path)
+        normalize(path, password)
         fonts = engine.check_fonts(path)
         warnings = [
             f"Font non incorporato: {f['name']}" + (f" → suggerito {f['suggestion']['font']}" if f.get("suggestion") else "")
@@ -255,6 +256,7 @@ async def upload(request):
         if not getattr(f, "filename", None):
             fail("File mancante")
         name = Path(f.filename).name
+        password = str(form.get("password", ""))[:200]  # solo PDF protetti; non viene salvata
         if kind == "data":
             suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in (".csv", ".txt", ".xlsx") else ""
         path = storage.new_path(request.state.tenant, suffix)
@@ -262,7 +264,7 @@ async def upload(request):
             while chunk := await f.read(1 << 20):
                 out.write(chunk)
     try:
-        meta = await run_in_threadpool(inspect, kind, path, name)
+        meta = await run_in_threadpool(inspect, kind, path, name, password)
     except ValueError as e:
         path.unlink(missing_ok=True)
         fail(str(e))

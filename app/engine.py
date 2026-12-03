@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from fontTools.ttLib import TTFont as SfntFont
-from pikepdf import Array, Dictionary, Name, Pdf
+from pikepdf import Array, Dictionary, Name, Pdf, PasswordError
 from PIL import Image
 from pydantic import BaseModel, Field
 from reportlab.graphics import renderPDF
@@ -382,6 +382,21 @@ def check_fonts(path: Path) -> list[dict]:
             row["suggestion"] = fontsub.suggest(n, available, *flags.get(n, (False, False)))
         out.append(row)
     return out
+
+
+def unlock(path: Path, password: str = "") -> None:
+    """Rimuove la cifratura in place: i passi successivi aprono il file senza password."""
+    tmp = path.with_suffix(".unlocked.pdf")
+    try:
+        with Pdf.open(path, password=password) as pdf:
+            if not pdf.is_encrypted:  # pikepdf al salvataggio non cifra: nessuna opzione encryption
+                return
+            pdf.save(tmp)
+    except PasswordError as e:
+        raise RenderError("PDF protetto: password mancante o errata") from e
+    except Exception as e:  # file corrotti: qpdf tenta la riparazione all'apertura
+        raise RenderError("PDF illeggibile") from e
+    tmp.replace(path)
 
 
 def check_pdf(path: Path) -> list[dict]:

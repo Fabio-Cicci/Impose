@@ -4,7 +4,7 @@ import zipfile
 
 import pdfplumber
 import pytest
-from pikepdf import Array, Name, Pdf
+from pikepdf import Array, Encryption, Name, Pdf
 from openpyxl import Workbook
 from PIL import Image
 from reportlab.pdfgen import canvas
@@ -453,3 +453,18 @@ def test_desktop_gate_readonly_and_token(monkeypatch):
     assert gate._authorized(req("t" * 43)) is True
     assert gate._authorized(req("x" * 43)) is False
     assert gate._authorized(req(None)) is False
+
+
+def test_unlock_encrypted_pdf(tmp_path):
+    src = tmp_path / "p.pdf"
+    with Pdf.new() as p:
+        p.add_blank_page(page_size=(200, 200))
+        p.save(src, encryption=Encryption(user="utente-1234567", owner="titolare-1234567"))
+    with pytest.raises(engine.RenderError, match="protetto"):  # senza password
+        engine.unlock(src, "")
+    with pytest.raises(engine.RenderError, match="protetto"):  # password errata
+        engine.unlock(src, "sbagliata")
+    engine.unlock(src, "utente-1234567")
+    with Pdf.open(src) as p:
+        assert not p.is_encrypted and len(p.pages) == 1
+    engine.unlock(src)  # già sbloccato: nessuna modifica né errore

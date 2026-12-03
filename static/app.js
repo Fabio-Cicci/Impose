@@ -139,12 +139,24 @@ for (const kind of ["pdf", "data", "images"]) {
     if (!e.target.files[0]) return;
     f.append("file", e.target.files[0]);
     e.target.value = "";
-    state[kind] = await api("upload/" + kind, f);
+    state[kind] = kind === "pdf" ? await uploadPdf(f) : await api("upload/" + kind, f);
     if (state[kind].meta?.warnings?.length) toast(state[kind].meta.warnings.join(" · "));
     if (kind === "pdf") { state.elements = []; state.selected = null; $("#page").value = 1; showPage(); }
     if (kind === "data") columns();
     files(); loadAssets(); draw();
   };
+}
+// PDF protetto: chiede la password e riprova. Non viene memorizzata né salvata nel browser.
+async function uploadPdf(f) {
+  for (let pw = "", i = 0; ; i++) {
+    f.set("password", pw);
+    try { return await api("upload/pdf", f); }
+    catch (err) {
+      if (!/protetto/.test(err.message) || i === 2) throw err;
+      pw = prompt("PDF protetto da password. Inserisci la password:") ?? "";
+      if (!pw) throw err;
+    }
+  }
 }
 function files() {
   $("#files").textContent = [state.pdf?.name, state.data && `${state.data.name} (${state.data.meta.records} record)`,
