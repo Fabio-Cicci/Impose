@@ -1,0 +1,15 @@
+"""Compila l'app desktop con PyInstaller. PyInstaller non fa cross-compile: eseguire su macOS per macOS, su Windows per Windows."""
+import subprocess
+import sys
+
+sep = ";" if sys.platform == "win32" else ":"  # separatore di --add-data per sistema
+cmd = [
+    sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--name", "VDP Studio",
+    "--add-data", f"static{sep}static",
+    "--add-data", f"fonts-ofl{sep}fonts-ofl",
+    "--add-data", f"app/license_pubkey.b64{sep}app",
+    "--collect-all", "webview",
+    "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
+    "packaging/entry.py",
+]
+subprocess.run(cmd, check=True)

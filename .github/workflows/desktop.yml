@@ -1,0 +1,23 @@
+name: desktop
+on: [push, pull_request]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt -r requirements-desktop.txt
+      - name: Import smoke test
+        run: python -c "import app.main, app.desktop_license, app.desktop_gate"
+      - run: python packaging/build_desktop.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vdp-studio-${{ matrix.os }}
+          path: dist/

@@ -399,3 +399,57 @@ def test_desktop_license_flow(tmp_path, monkeypatch):
     import pytest as _pytest
     with _pytest.raises(dl.Offline):
         dl.deactivate()
+
+
+def _asgi(app, method, path, headers=()):
+    """Chiamata ASGI minima (senza httpx): restituisce lo status HTTP."""
+    import asyncio
+
+    out = {}
+    scope = {"type": "http", "method": method, "path": path, "query_string": b"",
+             "headers": [(k.lower().encode(), v.encode()) for k, v in headers], "root_path": ""}
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(msg):
+        if msg["type"] == "http.response.start":
+            out["status"] = msg["status"]
+            out["headers"] = msg["headers"]
+
+    asyncio.run(app(scope, receive, send))
+    return out
+
+
+def test_desktop_gate_readonly_and_token(monkeypatch):
+    from starlette.applications import Starlette
+    from starlette.responses import PlainTextResponse
+    from starlette.routing import Route
+
+    from app import desktop_gate as gate
+    from app import desktop_license as dl
+
+    async def ok(request):
+        return PlainTextResponse("ok")
+
+    inner = Starlette(routes=[Route("/api/jobs", ok, methods=["GET", "POST"]),
+                              Route("/api/desktop/license", ok)])
+    app = gate.Gate(inner)
+    monkeypatch.setenv("DESKTOP_TOKEN", "t" * 43)
+    monkeypatch.setattr(dl, "status", lambda: {"state": "none"})
+    assert _asgi(app, "GET", "/api/jobs")["status"] == 200              # lettura sempre permessa
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 402             # scrittura senza licenza
+    monkeypatch.setattr(dl, "status", lambda: {"state": "readonly"})
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 402
+    monkeypatch.setattr(dl, "status", lambda: {"state": "active"})
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 200
+    # canale locale: il token va in un cookie HttpOnly; senza cookie o con valore errato è negato
+    from starlette.requests import Request
+
+    def req(cookie):
+        h = [(b"cookie", f"vdp_desk={cookie}".encode())] if cookie is not None else []
+        return Request({"type": "http", "method": "GET", "path": "/", "headers": h, "query_string": b""})
+
+    assert gate._authorized(req("t" * 43)) is True
+    assert gate._authorized(req("x" * 43)) is False
+    assert gate._authorized(req(None)) is False

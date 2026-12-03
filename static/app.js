@@ -64,8 +64,30 @@ $("#resetform").onsubmit = async e => {
   location.href = "/"; // torna all'accesso con la nuova password
 };
 
+const LICENSE_TEXT = {
+  none: "Inserisci la chiave di licenza per attivare l'app.",
+  invalid: "Licenza non valida: reinserisci la chiave.",
+  readonly: "Licenza non verificabile da oltre 60 giorni: app in sola lettura. Connettiti a internet per rinnovarla.",
+};
+// Solo nella versione desktop: sul server l'endpoint non esiste e il banner resta nascosto
+async function checkLicense() {
+  const r = await fetch("/api/desktop/license");
+  if (!r.ok) return;
+  const { state } = await r.json();
+  const box = $("#license");
+  box.hidden = state === "active";
+  box.querySelector("p").textContent = LICENSE_TEXT[state] || "";
+  box.querySelector("form").hidden = state === "readonly";
+}
+$("#licform").onsubmit = async e => {
+  e.preventDefault();
+  const key = e.target.key.value.trim();
+  try { await api("desktop/license/activate", { key }); e.target.reset(); await checkLicense(); toast("Licenza attivata"); }
+  catch { /* errore già mostrato da api() */ }
+};
 async function start() {
   state.me = await api("me");
+  await checkLicense();
   $("#auth").hidden = true; $("#app").hidden = false;
   $("#invite").hidden = state.me.role !== "owner";
   $("#fontbtn").hidden = state.me.role !== "owner";

@@ -3,6 +3,7 @@
 Il file di licenza contiene chiave e token. Resta nella cartella utente, mai nel repo.
 """
 import base64
+import functools
 import json
 import os
 import platform
@@ -40,6 +41,7 @@ def public_key() -> Ed25519PublicKey:
     return Ed25519PublicKey.from_public_bytes(base64.b64decode(raw))
 
 
+@functools.lru_cache(maxsize=1)  # ioreg/reg costano decine di ms: una volta per processo
 def _raw_machine_id() -> str:
     if sys.platform == "darwin":
         out = subprocess.run(["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"],
@@ -105,7 +107,7 @@ def status(now: int | None = None) -> dict:
         return {"state": "none"}
     try:
         state = lic.verify(data["token"], public_key(), machine(), now or int(time.time()))
-    except (ValueError, KeyError):
+    except (ValueError, KeyError, OSError):  # OSError: chiave pubblica o ID macchina mancanti
         return {"state": "invalid"}
     return {"state": state}
 

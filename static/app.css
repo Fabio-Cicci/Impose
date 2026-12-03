@@ -135,3 +135,7 @@ dialog label { display: flex; justify-content: space-between; align-items: cente
 #thumbs figure[data-side=after] { box-shadow: inset -4px 0 0 var(--brand) }
 .link { font-size: 13px; text-align: center; color: var(--brand); text-decoration: none }
 [hidden] { display: none !important }
+
+.banner { margin: 12px 16px; padding: 12px 16px; border: 1px solid #d9a441; background: #fff7e6; border-radius: 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner p { margin: 0; flex: 1 1 280px; }
+.banner input { min-width: 240px; }

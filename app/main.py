@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, data, db, engine, license_server, mailer, storage
+from . import auth, data, db, desktop_gate, engine, license_server, mailer, storage
 from .impose import Impose, Layout, impose
 from .pages import sequence
 
@@ -585,6 +585,9 @@ app = Starlette(
         Route("/api/impose/thumbs", impose_thumbs, methods=["POST"]),
         Route("/api/bleed", bleed, methods=["POST"]),
         Mount("/static", StaticFiles(directory=STATIC)),
+        *(desktop_gate.routes() if os.environ.get("DESKTOP_TOKEN") else []),
     ],
     exception_handlers={HTTPException: on_http, Exception: on_error},
 )
+if os.environ.get("DESKTOP_TOKEN"):
+    app = desktop_gate.Gate(app)
