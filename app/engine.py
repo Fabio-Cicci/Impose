@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
 
+from fontTools.ttLib import TTFont as SfntFont
 from pikepdf import Array, Dictionary, Name, Pdf
 from PIL import Image
 from pydantic import BaseModel, Field
@@ -19,12 +20,16 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from . import fontsub
+
 MM = 72 / 25.4
 STATE_DEFAULTS["fontName"] = "DejaVuSans"  # il default Times-Roman non verrebbe incorporato
 CHUNK = 500
 # font di sistema, poi quelli del progetto (Adobe Source, licenza SIL OFL)
 OFL_DIR = Path(__file__).resolve().parent.parent / "fonts-ofl"
-FONT_DIRS = [Path(p) for p in os.environ.get("FONT_DIRS", f"/usr/share/fonts:{OFL_DIR}").split(":")]
+# font caricati dall'utente (solo TrueType, vedi upload_font)
+UPLOAD_DIR = Path(os.environ.get("FONT_UPLOAD_DIR", "/data/fonts"))
+FONT_DIRS = [Path(p) for p in os.environ.get("FONT_DIRS", f"/usr/share/fonts:{OFL_DIR}").split(":")] + [UPLOAD_DIR]
 BARCODES = {
     "code128": "Code128", "gs1-128": "Code128", "code39": "Standard39", "ean13": "EAN13",
     "ean8": "EAN8", "upca": "UPCA", "itf": "I2of5", "qr": "QR",
@@ -88,6 +93,32 @@ class Spec(BaseModel):
 def fonts() -> dict[str, Path]:
     """Solo TTF: sono gli unici incorporati in modo affidabile."""
     return {p.stem: p for d in FONT_DIRS for p in sorted(d.rglob("*.ttf"))}
+
+
+FONT_MAX = 20 << 20
+FSTYPE_RESTRICTED = 0x0002  # licenza "solo anteprima": non incorporabile
+
+
+def upload_font(raw: bytes, filename: str) -> str:
+    """Valida un TrueType installabile e lo salva in UPLOAD_DIR. Restituisce il nome del font."""
+    if len(raw) > FONT_MAX:
+        raise RenderError("Font troppo grande (max 20 MB)")
+    try:
+        sfnt = SfntFont(io.BytesIO(raw))
+    except Exception as e:
+        raise RenderError("File font non valido") from e
+    if "glyf" not in sfnt:  # OTF/CFF: ReportLab non li incorpora
+        raise RenderError("Serve un font TrueType (.ttf); i .otf CFF non sono supportati")
+    if sfnt["OS/2"].fsType & FSTYPE_RESTRICTED:
+        raise RenderError("La licenza del font non ne consente l'incorporamento")
+    stem = re.sub(r"[^A-Za-z0-9_-]", "", Path(filename).stem)[:60] or "Font"
+    if stem in fonts():
+        raise RenderError(f"Esiste già un font chiamato {stem}")
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = UPLOAD_DIR / f".{stem}.part"
+    tmp.write_bytes(raw)
+    tmp.replace(UPLOAD_DIR / f"{stem}.ttf")
+    return stem
 
 
 def _ink(style: Style):
@@ -312,6 +343,7 @@ FONT_FILES = ("/FontFile", "/FontFile2", "/FontFile3")
 def check_fonts(path: Path) -> list[dict]:
     """Font usati dal PDF (anche nei moduli) e se sono incorporati."""
     found: dict[str, bool] = {}
+    flags: dict[str, tuple[bool, bool]] = {}  # grassetto/corsivo dal descrittore, per il suggerimento
     seen: set[tuple[int, int]] = set()
     try:
         with Pdf.open(path) as pdf:
@@ -332,12 +364,24 @@ def check_fonts(path: Path) -> list[dict]:
                     name = re.sub(r"^[A-Z]{6}\+", "", str(f.get("/BaseFont", "?"))[1:])
                     embedded = kind == "/Type3" or (desc is not None and any(k in desc for k in FONT_FILES))
                     found[name] = found.get(name, True) and embedded
+                    if not embedded and desc is not None:
+                        flags.setdefault(name, (
+                            int(desc.get("/FontWeight", 400)) >= 600 or int(desc.get("/StemV", 0)) >= 140,
+                            float(desc.get("/ItalicAngle", 0)) != 0,
+                        ))
                 for x in (res.get("/XObject") or {}).values():
                     if x.get("/Subtype") == "/Form":
                         stack.append(x.get("/Resources"))
     except Exception as e:
         raise RenderError("PDF illeggibile o protetto") from e
-    return [{"name": n, "embedded": e} for n, e in sorted(found.items())]
+    available = fonts()
+    out = []
+    for n, e in sorted(found.items()):
+        row = {"name": n, "embedded": e}
+        if not e:  # font mancante: il motore propone il più simile installato
+            row["suggestion"] = fontsub.suggest(n, available, *flags.get(n, (False, False)))
+        out.append(row)
+    return out
 
 
 def check_pdf(path: Path) -> list[dict]:

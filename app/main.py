@@ -227,7 +227,10 @@ def inspect(kind: str, path: Path, name: str) -> dict:
     if kind == "pdf":
         normalize(path)
         fonts = engine.check_fonts(path)
-        warnings = [f"Font non incorporato: {f['name']}" for f in fonts if not f["embedded"]]
+        warnings = [
+            f"Font non incorporato: {f['name']}" + (f" → suggerito {f['suggestion']['font']}" if f.get("suggestion") else "")
+            for f in fonts if not f["embedded"]
+        ]
         return {"pages": engine.check_pdf(path), "fonts": fonts, "warnings": warnings}
     if kind == "data":
         return data.analyze(path.read_bytes(), name)
@@ -265,6 +268,24 @@ async def upload(request):
         fail(str(e))
     aid = storage.register("API", request.state.tenant, kind, path, name, meta)
     return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def font_upload(request):
+    if request.state.role != "owner":
+        fail("Solo il titolare può caricare font", 403)
+    if not request.headers.get("content-length"):
+        fail("Lunghezza richiesta", 411)
+    async with request.form(max_files=1) as form:
+        f = form.get("file")
+        if not getattr(f, "filename", None):
+            fail("File mancante")
+        raw = await f.read(engine.FONT_MAX + 1)
+    try:
+        name = await run_in_threadpool(engine.upload_font, raw, Path(f.filename).name)
+    except engine.RenderError as e:
+        fail(str(e))
+    return JSONResponse({"font": name, "fonts": sorted(engine.fonts())})
 
 
 def asset(tenant, aid, *kinds) -> dict:
@@ -550,6 +571,7 @@ app = Starlette(
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
+        Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/assets", assets),
         Route("/api/assets/{id}/page/{page}", page_png),
         Route("/api/assets/{id}/download", download),

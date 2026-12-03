@@ -68,11 +68,25 @@ async function start() {
   state.me = await api("me");
   $("#auth").hidden = true; $("#app").hidden = false;
   $("#invite").hidden = state.me.role !== "owner";
+  $("#fontbtn").hidden = state.me.role !== "owner";
   quota(); loadJobs();
   fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
   await Promise.all([loadTemplates(), loadAssets()]);
   openWizard();
 }
+$("#up-font").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const f = new FormData();
+  f.append("file", file);
+  try {
+    const r = await api("fonts", f);
+    state.me.fonts = r.fonts;
+    fillFonts($("#impose [name=stamp_font]"), $("#impose [name=stamp_font]").value);
+    toast(`Font caricato: ${r.font}`);
+  } catch (err) { toast(err); }
+};
 function fillFonts(select, selected) {
   select.replaceChildren(...state.me.fonts.map(f => h("option", { value: f }, f)));
   select.value = selected;

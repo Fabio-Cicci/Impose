@@ -274,3 +274,42 @@ def test_ofl_fonts_bundled_and_embedded(tmp_path):
     engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Perché € à"]], tmp_path / "o.pdf")
     fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
     assert fonts["SourceSerifPro-Regular"] is True
+
+
+def test_font_suggestion_table_and_heuristics():
+    from pathlib import Path
+
+    from app import fontsub
+
+    av = {s: Path(s) for s in ["Arimo-Regular", "Arimo-Bold", "Arimo-Italic", "Arimo-BoldItalic", "Tinos-Regular",
+                               "Cousine-Regular", "SourceSansPro-Regular", "SourceSerifPro-Regular", "DejaVuSans"]}
+    pick = lambda n, b=False, i=False: fontsub.suggest(n, av, b, i)["font"]
+    assert pick("ABCDEF+Arial-BoldMT") == "Arimo-Bold"          # sottoinsieme + stile dal nome
+    assert pick("Helvetica-Oblique") == "Arimo-Italic"          # base-14 standard
+    assert pick("TimesNewRomanPS-BoldItalicMT") == "Tinos-Regular"  # bold/italic mancanti -> base
+    assert pick("CourierNewPSMT") == "Cousine-Regular"
+    assert pick("MyriadPro-Regular") == "SourceSansPro-Regular"
+    assert pick("Minion-Pro-Regular") == "SourceSerifPro-Regular"
+    assert pick("Verdana") == "DejaVuSans"
+    assert pick("Mystery Serif") == "Tinos-Regular"            # euristica serif sul nome
+    assert pick("Helvetica", b=True) == "Arimo-Bold"            # bold dal descrittore
+
+
+def test_missing_font_gets_suggestion(tmp_path):
+    rows = {f["name"]: f for f in engine.check_fonts(make_pdf(tmp_path / "h.pdf"))}
+    assert rows["Helvetica"]["embedded"] is False
+    assert rows["Helvetica"]["suggestion"]["font"].startswith(("Arimo", "Liberation"))
+
+
+def test_upload_font_validation(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(engine, "UPLOAD_DIR", tmp_path / "up")
+    monkeypatch.setattr(engine, "FONT_DIRS", [Path(engine.OFL_DIR), tmp_path / "up"])
+    ttf = (Path(engine.OFL_DIR) / "SourceSansPro-Regular.ttf").read_bytes()
+    with pytest.raises(engine.RenderError):
+        engine.upload_font(b"non e' un font", "x.ttf")
+    assert engine.upload_font(ttf, "Mio Font!.ttf") == "MioFont"
+    assert (tmp_path / "up" / "MioFont.ttf").exists()
+    with pytest.raises(engine.RenderError):   # duplicato
+        engine.upload_font(ttf, "MioFont.ttf")

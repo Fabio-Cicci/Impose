@@ -4,6 +4,7 @@ SRC=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 cp -r "$SRC/app" "$SRC/static" "$SRC/db" "$SRC/tests" "$SRC/fonts-ofl" "$T/"
 cd "$T"
+export FONT_UPLOAD_DIR="$T/fontsup"
 python3 -m pytest -q -p no:cacheprovider tests/test_core.py --rootdir=. -c /dev/null
 
 B=/usr/lib/postgresql/16/bin

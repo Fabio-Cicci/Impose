@@ -42,10 +42,10 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 ## Limiti attuali
 
 - Barcode: Code128, GS1-128, Code39, EAN-13/8, UPC-A, ITF, QR. Mancano DataMatrix, PDF417, Aztec (richiedono libzint).
-- I font non incorporati nel PDF caricato vengono segnalati all'upload, ma non bloccano il lavoro.
+- I font non incorporati nel PDF caricato vengono segnalati all'upload con un font installato simile (tabella di equivalenze Arial→Arimo, Times→Tinos, Courier→Cousine, Calibri→Carlito, Cambria→Caladea, Georgia→Gelasio, Garamond→EB Garamond, Myriad→Source Sans; poi similarità del nome). Non bloccano il lavoro.
 - Annotazioni e campi modulo dei PDF non vengono riportati nell'impose.
 - Docker e il driver psycopg reale non sono ancora stati provati: fare un collaudo sul VPS.
-- Solo font TTF. Inclusi i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
+- Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
 - Tinte piatte come colore Separation con CMYK di riferimento; niente PDF/VT, .xls.
 - Impose: mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.
 - Le sequenze salvate di impose restano nel browser.
