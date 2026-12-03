@@ -10,6 +10,8 @@ cmd = [
     "--add-data", f"db/schema_sqlite.sql{sep}db",
     "--add-data", f"app/license_pubkey.b64{sep}app",
     "--collect-all", "webview",
+    # il desktop usa solo SQLite: libpq non serve e alzerebbe la versione minima di macOS
+    "--exclude-module", "psycopg", "--exclude-module", "psycopg_binary", "--exclude-module", "psycopg_c",
     "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
     "packaging/entry.py",
 ]

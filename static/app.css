@@ -56,8 +56,12 @@ aside h2:first-child { margin-top: 0 }
 #files { color: var(--mute); word-break: break-word; margin: 0 0 6px }
 
 /* campi trascinabili, colore per tipo */
-[data-type=text] { --c: var(--text) } [data-type=number] { --c: var(--number) } [data-type=barcode] { --c: var(--barcode) }
-[data-type=image] { --c: var(--image) } [data-type=counter], [data-counter] { --c: var(--counter) }
+/* tinte precalcolate (14% e 28% di opacità, testo al 70%): color-mix() richiede Safari 16.2, Catalina arriva a 15.6 */
+[data-type=text] { --c: var(--text); --c-soft: #60a5fa24; --c-ring: #60a5fa47; --c-ink: #4373af }
+[data-type=number] { --c: var(--number); --c-soft: #2dd4bf24; --c-ring: #2dd4bf47; --c-ink: #1f9486 }
+[data-type=barcode] { --c: var(--barcode); --c-soft: #f5b04124; --c-ring: #f5b04147; --c-ink: #ac7b2e }
+[data-type=image] { --c: var(--image); --c-soft: #f472b624; --c-ring: #f472b647; --c-ink: #ab507f }
+[data-type=counter], [data-counter] { --c: var(--counter); --c-soft: #a78bfa24; --c-ring: #a78bfa47; --c-ink: #7561af }
 .field { position: relative; border: 1px solid var(--line2); border-left: 3px solid var(--c, var(--accent)); border-radius: 8px; padding: 9px 11px; margin-bottom: 7px; cursor: grab; background: var(--panel2); transition: border-color .15s }
 .field:hover { border-color: var(--c, var(--accent)) }
 .field b { font-weight: 600 }
@@ -76,9 +80,9 @@ nav button:hover { background: var(--panel2) }
 #bg { display: block }
 #layer { position: absolute; inset: 0 }
 #trim { position: absolute; border: 1px dashed #f472b6; pointer-events: none }
-.el { position: absolute; border: 1.5px dashed var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 14%, transparent); overflow: hidden; cursor: move; user-select: none; touch-action: none; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--c) 70%, #000); padding: 1px 5px; white-space: pre-wrap }
+.el { position: absolute; border: 1.5px dashed var(--c); border-radius: 3px; background: var(--c-soft, transparent); overflow: hidden; cursor: move; user-select: none; touch-action: none; font-size: 12px; font-weight: 600; color: var(--c-ink, #000); padding: 1px 5px; white-space: pre-wrap }
 .el[data-type] { border-color: var(--c) }
-.el.on { border: 2px solid var(--c); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent) }
+.el.on { border: 2px solid var(--c); box-shadow: 0 0 0 4px var(--c-ring, transparent) }
 .el i { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; background: var(--c); border-radius: 3px 0 0 0; cursor: nwse-resize }
 
 /* proprietà e impostazioni */

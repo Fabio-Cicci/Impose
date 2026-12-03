@@ -13,18 +13,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      # pikepdf (>=10.14) e cryptography (>=43) non pubblicano più wheel per Mac Intel:
-      # si compilano da sorgente con qpdf e OpenSSL di Homebrew (cryptography usa Rust, già sul runner)
-      - name: Dipendenze native per Mac Intel
+      # Mac Intel: minimo macOS 10.15 (Catalina). libjpeg, qpdf e OpenSSL compilati per 10.15;
+      # pikepdf e cryptography poi da sorgente contro di esse (vedi lo script)
+      - name: Librerie native per Catalina (Mac Intel)
         if: matrix.os == 'macos-15-intel'
         run: |
-          brew install qpdf openssl@3 pkg-config
-          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
-          echo "CMAKE_PREFIX_PATH=$(brew --prefix qpdf)" >> "$GITHUB_ENV"
-      - run: pip install -r requirements.txt -r requirements-desktop.txt
+          brew install pkgconf
+          bash packaging/macos_intel_deps.sh
+      - name: Dipendenze Python
+        shell: bash
+        run: |
+          grep -v '^psycopg' requirements.txt > requirements-build.txt   # PostgreSQL serve solo al server
+          pip install -r requirements-build.txt -r requirements-desktop.txt
       - name: Import smoke test
-        run: python -c "import app.main, app.desktop_license, app.desktop_gate"
+        run: python -c "import app.main, app.desktop_license, app.desktop_gate, pikepdf, cryptography"
       - run: python packaging/build_desktop.py
+      - name: Versione minima di macOS dei binari
+        if: runner.os == 'macOS'
+        run: python packaging/check_macos_min.py "dist/VDP Studio.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || 'report' }}
       - uses: actions/upload-artifact@v4
         with:
           name: vdp-studio-${{ matrix.os }}
