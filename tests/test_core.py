@@ -343,3 +343,59 @@ def test_license_tokens_and_seats():
     assert lic.seat_decision(3, {m1, m2}, m1) == "existing"
     assert lic.seat_decision(3, {m1, m2}, lic.machine_hash("pc-3")) == "new"
     assert lic.seat_decision(2, {m1, m2}, lic.machine_hash("pc-3")) == "full"
+
+
+def test_desktop_license_flow(tmp_path, monkeypatch):
+    import base64
+    import json as _json
+    import urllib.error
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from app import desktop_license as dl
+    from app import license as lic
+
+    priv = Ed25519PrivateKey.generate()
+    pub_b64 = base64.b64encode(priv.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    monkeypatch.setenv("LICENSE_PUBLIC_KEY", pub_b64)
+    monkeypatch.setattr(dl, "data_dir", lambda: tmp_path / "app")
+    mid = lic.machine_hash("uuid-test-pc")
+    monkeypatch.setattr(dl, "machine", lambda: mid)
+    key = lic.new_key()
+    state = {"online": True, "revoke": False}
+
+    def fake_post(server, path, body):
+        if not state["online"]:
+            raise OSError("offline")
+        if state["revoke"]:
+            raise dl.LicenseError("Chiave non valida o scaduta")
+        assert body["machine"] == mid
+        if path == "deactivate":
+            return {"ok": True}
+        tok = lic.issue(priv, tenant="t", machine=mid, license_expires=10**10, now=int(__import__("time").time()))
+        return {"token": tok}
+
+    monkeypatch.setattr(dl, "_post", fake_post)
+    assert dl.status()["state"] == "none"
+    assert dl.activate(key)["state"] == "active"
+    state["online"] = False
+    assert dl.refresh()["state"] == "active"                 # offline: resta il token salvato
+    state["online"] = True
+    state["revoke"] = True
+    assert dl.refresh()["state"] == "active"                 # revocata: niente rinnovo, token ancora valido
+    state["revoke"] = False
+    assert dl.deactivate()["state"] == "none"
+    assert not dl.license_file().exists()
+    # token scaduto -> sola lettura
+    stale = lic.issue(priv, tenant="t", machine=mid, license_expires=10**10, now=1_000_000)
+    dl._write({"key": key, "token": stale})
+    assert dl.status()["state"] == "readonly"
+    dl._write({"key": key, "token": "non-un-token"})
+    assert dl.status()["state"] == "invalid"
+    state["online"] = False
+    dl._write({"key": key, "token": stale})
+    import pytest as _pytest
+    with _pytest.raises(dl.Offline):
+        dl.deactivate()
