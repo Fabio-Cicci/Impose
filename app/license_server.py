@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
@@ -43,7 +44,7 @@ def _fields(b: dict) -> tuple[str, str]:
 def _claim(kh: str, machine: str, refresh: bool) -> str:
     """Assegna o rinnova un posto. Le scritture avvengono nella stessa transazione del lock sulla licenza."""
     with db.tx("AUTH") as q:
-        rows = q("SELECT tenant_id, seats, extract(epoch FROM expires_at)::bigint AS exp FROM licenses "
+        rows = q("SELECT tenant_id, seats, expires_at FROM licenses "
                  "WHERE key_hash=%s AND revoked_at IS NULL AND expires_at>now() FOR UPDATE", (kh,))
         if not rows:
             fail("Chiave non valida o scaduta", 403)
@@ -59,7 +60,7 @@ def _claim(kh: str, machine: str, refresh: bool) -> str:
         else:
             q("UPDATE activations SET last_seen=now() WHERE key_hash=%s AND machine_hash=%s", (kh, machine))
     return lic.issue(_private_key(), tenant=str(license_row["tenant_id"]), machine=machine,
-                     license_expires=license_row["exp"], now=int(time.time()))
+                     license_expires=db.epoch(license_row["expires_at"]), now=int(time.time()))
 
 
 async def activate(request: Request):
@@ -120,9 +121,9 @@ def _cli(argv: list[str]) -> None:
     elif a.cmd == "create":
         key = lic.new_key()
         with db.tx("AUTH") as q:
-            q("INSERT INTO licenses(key_hash, tenant_id, seats, expires_at) "
-              "VALUES (%s,%s,%s, now() + make_interval(days => %s))",
-              (lic.key_hash(key), a.tenant, a.seats, a.days))
+            expires = datetime.now(timezone.utc) + timedelta(days=a.days)
+            q("INSERT INTO licenses(key_hash, tenant_id, seats, expires_at) VALUES (%s,%s,%s,%s)",
+              (lic.key_hash(key), a.tenant, a.seats, expires.strftime("%Y-%m-%d %H:%M:%S")))
         print(key)
     elif a.cmd == "seats":
         with db.tx("AUTH") as q:

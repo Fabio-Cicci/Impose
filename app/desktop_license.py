@@ -24,6 +24,8 @@ DEFAULT_SERVER = os.environ.get("VDP_LICENSE_SERVER", "https://vdp.example.com")
 
 
 def data_dir() -> Path:
+    if os.environ.get("VDP_HOME"):  # override per test e installazioni portabili
+        return Path(os.environ["VDP_HOME"])
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / APP_NAME
     if sys.platform == "win32":

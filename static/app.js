@@ -37,16 +37,23 @@ function authMode(mode) { // login | forgot | reset
   $("#forgotform").hidden = mode !== "forgot";
   $("#resetform").hidden = mode !== "reset";
 }
-function showAuth() {
+let setupMode = false; // desktop, primo avvio: nessun cliente locale ancora
+async function probeSetup() {
+  const r = await fetch("/api/desktop/setup");
+  return r.ok && (await r.json()).needed;
+}
+async function showAuth() {
   $("#app").hidden = true; $("#wizard").hidden = true;
+  setupMode = await probeSetup();
   authMode(resetToken ? "reset" : "login");
-  $("#company").hidden = !invite;
-  $("#forgot-link").hidden = !!invite;
-  $("#auth button").textContent = invite ? "Registrati con l'invito" : "Entra";
+  $("#company").hidden = !(invite || setupMode);
+  $("#forgot-link").hidden = !!invite || setupMode;
+  $("#auth button").textContent = setupMode ? "Crea l'account" : invite ? "Registrati con l'invito" : "Entra";
 }
 $("#auth").onsubmit = async e => {
   e.preventDefault();
   const b = Object.fromEntries(new FormData(e.target));
+  if (setupMode) { await api("desktop/setup", b); setupMode = false; return start(); }
   await api(invite ? "register" : "login", { ...b, token: invite });
   if (invite) location.href = "/"; else start();
 };

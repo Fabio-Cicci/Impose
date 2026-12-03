@@ -67,3 +67,10 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 - Installazioni attive: `python -m app.license_server seats <chiave>`; per liberarne una: `free <chiave> <prefisso>`.
 - Token firmato valido 60 giorni dall'ultimo rinnovo online; oltre, il client passa in sola lettura.
 - Limite noto: un token già emesso resta valido fino alla sua scadenza anche se la licenza viene revocata.
+
+## Versione desktop
+
+- Backend SQLite (`DB_BACKEND=sqlite`, schema `db/schema_sqlite.sql`): nessuna RLS, un solo cliente per installazione. Le quote usano gli stessi limiti del piano `invite`.
+- Lanciatore: `app/desktop.py` (pywebview). Primo avvio: creazione dell'account titolare dalla schermata di accesso.
+- Build: `python packaging/build_desktop.py` su macOS per macOS, su Windows per Windows (PyInstaller non fa cross-compile).
+- Test: `DB_BACKEND=sqlite sh tests/run.sh` include `tests/desktop_smoke.py`.

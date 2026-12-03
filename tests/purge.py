@@ -1,10 +1,12 @@
-import os
+from datetime import datetime, timedelta, timezone
 
 from app import db, worker
 
 with db.tx("WORKER") as q:
     total = q("SELECT count(*) AS n FROM assets WHERE path<>''")[0]["n"]
-os.system(f"""{os.environ['PSQL']} -d vdp -c "UPDATE assets SET expires_at=now()-interval '1 day'" """)
+past = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+with db.tx("WORKER") as q:
+    q("UPDATE assets SET expires_at=%s", (past,))
 worker.purge()
 with db.tx("WORKER") as q:  # i file di lavori in coda devono sopravvivere
     busy = q("SELECT count(*) AS n FROM assets a WHERE path<>'' AND NOT EXISTS (SELECT 1 FROM jobs j "

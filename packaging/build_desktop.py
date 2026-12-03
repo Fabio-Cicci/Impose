@@ -7,6 +7,7 @@ cmd = [
     sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--name", "VDP Studio",
     "--add-data", f"static{sep}static",
     "--add-data", f"fonts-ofl{sep}fonts-ofl",
+    "--add-data", f"db/schema_sqlite.sql{sep}db",
     "--add-data", f"app/license_pubkey.b64{sep}app",
     "--collect-all", "webview",
     "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
