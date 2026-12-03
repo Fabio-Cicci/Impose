@@ -129,6 +129,21 @@ END $$;
 CREATE TRIGGER storage_quota BEFORE INSERT ON assets FOR EACH ROW EXECUTE FUNCTION check_storage_quota();
 
 -- Ruoli: API isolata da RLS; worker e auth lavorano fra più clienti
+-- Licenze desktop: chiave mai in chiaro; un posto = un'installazione attivata
+CREATE TABLE licenses (
+  key_hash   text PRIMARY KEY,                  -- sha256 della chiave normalizzata
+  tenant_id  uuid NOT NULL REFERENCES tenants,
+  seats      int  NOT NULL CHECK (seats > 0),
+  expires_at timestamptz NOT NULL,              -- scadenza commerciale
+  revoked_at timestamptz
+);
+CREATE TABLE activations (
+  key_hash     text NOT NULL REFERENCES licenses ON DELETE CASCADE,
+  machine_hash text NOT NULL CHECK (machine_hash ~ '^[0-9a-f]{64}$'),
+  activated_at timestamptz NOT NULL DEFAULT now(),
+  last_seen    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (key_hash, machine_hash)
+);
 CREATE ROLE app_api;
 CREATE ROLE app_worker BYPASSRLS;
 CREATE ROLE app_auth BYPASSRLS;
@@ -141,6 +156,8 @@ GRANT SELECT ON templates TO app_worker;
 GRANT SELECT ON plans, tenants TO app_worker, app_auth;
 GRANT INSERT ON tenants TO app_auth;
 GRANT SELECT, INSERT, UPDATE ON users, memberships, invitations, password_resets TO app_auth;
+GRANT SELECT, INSERT, UPDATE ON licenses TO app_auth;
+GRANT SELECT, INSERT, UPDATE, DELETE ON activations TO app_auth;
 
 -- L'API esegue in ogni transazione: SET LOCAL app.tenant_id = '<uuid>'
 CREATE FUNCTION current_tenant() RETURNS uuid LANGUAGE sql STABLE

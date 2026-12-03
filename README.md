@@ -59,3 +59,11 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 
 `sh tests/run.sh` (richiede PostgreSQL 16 locale, poppler-utils, Playwright).
 Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
+
+## Licenze desktop
+
+- Chiave di firma: `python -m app.license_server keygen` genera la coppia. Il seed va in `LICENSE_PRIVATE_KEY` solo sul server; la chiave pubblica va nel client.
+- Creare una licenza: `python -m app.license_server create --tenant <uuid> --seats 3 --days 365` (la chiave si mostra una volta sola).
+- Installazioni attive: `python -m app.license_server seats <chiave>`; per liberarne una: `free <chiave> <prefisso>`.
+- Token firmato valido 60 giorni dall'ultimo rinnovo online; oltre, il client passa in sola lettura.
+- Limite noto: un token già emesso resta valido fino alla sua scadenza anche se la licenza viene revocata.

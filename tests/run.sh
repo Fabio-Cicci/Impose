@@ -18,6 +18,7 @@ $PSQL -d vdp -f db/schema.sql
 POSTGRES_USER=postgres POSTGRES_DB=vdp DB_PASSWORD=abc123 PGHOST="$T/pg" PGPORT=55432 sh db/logins.sh
 
 export PYTHONPATH="$T:$T/tests/shim" DATA_DIR="$T/files" OUT="$T/out" SECURE_COOKIE=0
+export LICENSE_PRIVATE_KEY=$(python3 -c "import base64;from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K;from cryptography.hazmat.primitives import serialization as s;print(base64.b64encode(K.generate().private_bytes(s.Encoding.Raw,s.PrivateFormat.Raw,s.NoEncryption())).decode())")
 export SECRET_KEY=chiave-di-test-lunga-almeno-32-caratteri BASE_URL=http://127.0.0.1:8765 MAIL_TRANSPORT=file MAIL_OUTBOX="$OUT/mail" GMAIL_USER=vdp-test@localhost
 for r in api auth worker; do
   U=$(echo $r | tr a-z A-Z)
@@ -27,6 +28,7 @@ mkdir -p "$OUT"
 python3 -m uvicorn app.main:app --port 8765 --log-level warning >"$T/api.log" 2>&1 & API=$!
 python3 -m app.worker >"$T/worker.log" 2>&1 & WORKER=$!
 sleep 2
+python3 tests/license_check.py || { tail -30 api.log; exit 1; }
 python3 tests/e2e.py || { tail -30 api.log worker.log; exit 1; }
 grep VmHWM /proc/$WORKER/status
 kill $WORKER; wait $WORKER 2>/dev/null || true

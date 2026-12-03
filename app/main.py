@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, data, db, engine, mailer, storage
+from . import auth, data, db, engine, license_server, mailer, storage
 from .impose import Impose, Layout, impose
 from .pages import sequence
 
@@ -572,6 +572,9 @@ app = Starlette(
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
+        Route("/api/license/activate", license_server.activate, methods=["POST"]),
+        Route("/api/license/refresh", license_server.refresh, methods=["POST"]),
+        Route("/api/license/deactivate", license_server.deactivate, methods=["POST"]),
         Route("/api/assets", assets),
         Route("/api/assets/{id}/page/{page}", page_png),
         Route("/api/assets/{id}/download", download),

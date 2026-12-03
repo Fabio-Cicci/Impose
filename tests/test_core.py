@@ -313,3 +313,33 @@ def test_upload_font_validation(tmp_path, monkeypatch):
     assert (tmp_path / "up" / "MioFont.ttf").exists()
     with pytest.raises(engine.RenderError):   # duplicato
         engine.upload_font(ttf, "MioFont.ttf")
+
+
+def test_license_tokens_and_seats():
+    import re as _re
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    from app import license as lic
+
+    priv = Ed25519PrivateKey.generate()
+    pub = priv.public_key()
+    key = lic.new_key()
+    assert _re.fullmatch(r"VDP-([A-Z2-9]{4}-){3}[A-Z2-9]{4}", key)
+    assert lic.key_hash(key) == lic.key_hash(key.lower().replace("-", " "))  # normalizzazione
+    m1, m2 = lic.machine_hash("uuid-pc-1"), lic.machine_hash("uuid-pc-2")
+    now, day = 1_800_000_000, 86400
+    tok = lic.issue(priv, tenant="t", machine=m1, license_expires=now + 400 * day, now=now)
+    assert lic.verify(tok, pub, m1, now + 59 * day) == "active"
+    assert lic.verify(tok, pub, m1, now + 61 * day) == "readonly"     # tolleranza offline di 60 giorni
+    with pytest.raises(ValueError):
+        lic.verify(tok, pub, m2, now)                                 # token di un'altra installazione
+    body, sig = tok.split(".")
+    forged = body[:-2] + ("AA" if body[-2:] != "AA" else "BB") + "." + sig
+    with pytest.raises(ValueError):
+        lic.verify(forged, pub, m1, now)                              # corpo alterato
+    short = lic.issue(priv, tenant="t", machine=m1, license_expires=now + 10 * day, now=now)
+    assert lic.verify(short, pub, m1, now + 11 * day) == "readonly"   # non oltre la scadenza commerciale
+    assert lic.seat_decision(3, {m1, m2}, m1) == "existing"
+    assert lic.seat_decision(3, {m1, m2}, lic.machine_hash("pc-3")) == "new"
+    assert lic.seat_decision(2, {m1, m2}, lic.machine_hash("pc-3")) == "full"
