@@ -74,6 +74,8 @@ $("#resetform").onsubmit = async e => {
 
 const LICENSE_TEXT = {
   none: "Inserisci la chiave di licenza per attivare l'app.",
+  trial: "Versione di prova.",
+  expired: "Periodo di prova terminato: app in sola lettura. Inserisci la chiave di licenza per continuare.",
   invalid: "Licenza non valida: reinserisci la chiave.",
   readonly: "Licenza non verificabile da oltre 60 giorni: app in sola lettura. Connettiti a internet per rinnovarla.",
 };
@@ -81,12 +83,15 @@ const LICENSE_TEXT = {
 async function checkLicense() {
   const r = await fetch("/api/desktop/license");
   if (!r.ok) return;
-  const { state } = await r.json();
+  const { state, days_left } = await r.json();
   const box = $("#license");
   box.hidden = state === "active";
-  box.querySelector("p").textContent = LICENSE_TEXT[state] || "";
+  box.querySelector("p").textContent = state === "trial"
+    ? `Versione di prova: ${days_left === 1 ? "ultimo giorno" : `ancora ${days_left} giorni`}. Inserisci la chiave per attivare la licenza.`
+    : LICENSE_TEXT[state] || "";
   box.querySelector("form").hidden = state === "readonly";
-  setReadOnly(state !== "active");
+  box.classList.toggle("trial", state === "trial");
+  setReadOnly(!["active", "trial"].includes(state));
 }
 // Sola lettura: disattiva i comandi di scrittura (.wr) e il contenuto dell'area di lavoro
 function setReadOnly(on) {

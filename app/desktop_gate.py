@@ -18,6 +18,7 @@ from . import auth, db
 from . import desktop_license as dl
 
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
+WRITABLE = {"active", "trial"}  # licenza attiva o prova offline in corso
 COOKIE = "vdp_desk"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
@@ -38,7 +39,7 @@ class Gate:
         path = scope.get("path", "")
         if scope["type"] != "http" or not path.startswith("/api/") or path.startswith("/api/desktop/"):
             return await self.app(scope, receive, send)
-        if scope["method"] in WRITE and path not in OPEN_WRITES and dl.status()["state"] != "active":
+        if scope["method"] in WRITE and path not in OPEN_WRITES and dl.status()["state"] not in WRITABLE:
             res = JSONResponse({"error": "Licenza non attiva: app in sola lettura"}, 402)
             return await res(scope, receive, send)
         return await self.app(scope, receive, send)

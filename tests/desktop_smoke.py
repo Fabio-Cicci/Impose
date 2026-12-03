@@ -36,7 +36,7 @@ assert call("GET", "/api/desktop/license")[0] == 403                       # sen
 status, _ = call("GET", f"/desk/enter?t={token}")
 assert status == 303 and any(c.name == "vdp_desk" for c in jar), status    # cookie del canale locale
 s, body = call("GET", "/api/desktop/license")
-assert s == 200 and json.loads(body)["state"] == "none", body
+assert s == 200 and json.loads(body) == {"state": "trial", "days_left": 10}, body   # prova offline al primo avvio
 assert json.loads(call("GET", "/api/desktop/setup")[1])["needed"] is True
 s, body = call("POST", "/api/desktop/setup", {"email": "smoke@test.local", "password": "password-lunga-1",
                                               "company": "Smoke"})
@@ -45,6 +45,12 @@ assert call("POST", "/api/desktop/setup", {"email": "b@test.local", "password": 
 s, body = call("GET", "/api/me")
 assert s == 200 and json.loads(body)["role"] == "owner", body              # SQLite + cliente creato
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
-assert s == 402, (s, body)                                                 # scrittura senza licenza
+assert s != 402, (s, body)                                                 # in prova si scrive
+from app import desktop_license as dl                                      # prova scaduta da 1 giorno
+dl._write({"start": int(__import__("time").time()) - 11 * 86400, "seen": int(__import__("time").time())},
+          dl.data_dir() / "trial.json")
+assert json.loads(call("GET", "/api/desktop/license")[1])["state"] == "expired"
+s, body = call("POST", "/api/jobs", {"input_id": "x"})
+assert s == 402, (s, body)                                                 # sola lettura dopo la prova
 print("Desktop smoke OK")
 os._exit(0)

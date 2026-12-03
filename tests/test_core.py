@@ -378,6 +378,7 @@ def test_desktop_license_flow(tmp_path, monkeypatch):
         return {"token": tok}
 
     monkeypatch.setattr(dl, "_post", fake_post)
+    monkeypatch.setattr(dl, "TRIAL_DAYS", 0)  # questo test riguarda la licenza, non la prova
     assert dl.status()["state"] == "none"
     assert dl.activate(key)["state"] == "active"
     state["online"] = False
@@ -443,6 +444,10 @@ def test_desktop_gate_readonly_and_token(monkeypatch):
     assert _asgi(app, "POST", "/api/jobs")["status"] == 402
     monkeypatch.setattr(dl, "status", lambda: {"state": "active"})
     assert _asgi(app, "POST", "/api/jobs")["status"] == 200
+    monkeypatch.setattr(dl, "status", lambda: {"state": "trial", "days_left": 3})
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 200              # prova in corso
+    monkeypatch.setattr(dl, "status", lambda: {"state": "expired"})
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 402             # prova scaduta
     # canale locale: il token va in un cookie HttpOnly; senza cookie o con valore errato è negato
     from starlette.requests import Request
 
@@ -468,3 +473,23 @@ def test_unlock_encrypted_pdf(tmp_path):
     with Pdf.open(src) as p:
         assert not p.is_encrypted and len(p.pages) == 1
     engine.unlock(src)  # già sbloccato: nessuna modifica né errore
+
+
+def test_desktop_offline_trial(tmp_path, monkeypatch):
+    import json as _json
+
+    from app import desktop_license as dl
+
+    monkeypatch.setattr(dl, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(dl, "TRIAL_DAYS", 10)
+    day, t0 = 86400, 1_800_000_000
+    assert dl.status(t0) == {"state": "trial", "days_left": 10}        # primo avvio: parte la prova
+    assert dl.status(t0 + 9 * day + 1)["days_left"] == 1                # ultimo giorno
+    assert dl.status(t0 + 10 * day)["state"] == "expired"               # 10 giorni esatti
+    assert dl.status(t0 + day)["state"] == "expired"                    # orologio riportato indietro
+    (tmp_path / "trial.json").write_text("{manomesso")
+    assert dl.status(t0)["state"] == "expired"                          # file illeggibile: niente prova
+    (tmp_path / "trial.json").write_text(_json.dumps({"start": t0, "seen": t0}))
+    assert dl.status(t0 + 2 * day)["state"] == "trial"
+    monkeypatch.setattr(dl, "TRIAL_DAYS", 0)
+    assert dl.status(t0)["state"] == "none"                             # build senza prova

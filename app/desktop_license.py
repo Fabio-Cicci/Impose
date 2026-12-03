@@ -5,6 +5,7 @@ Il file di licenza contiene chiave e token. Resta nella cartella utente, mai nel
 import base64
 import functools
 import json
+import math
 import os
 import platform
 import re
@@ -21,6 +22,8 @@ from . import license as lic
 
 APP_NAME = "VDP Studio"
 DEFAULT_SERVER = os.environ.get("VDP_LICENSE_SERVER", "https://vdp.example.com")
+TRIAL_DAYS = int(os.environ.get("VDP_TRIAL_DAYS", "10"))  # prova offline dal primo avvio; 0 = nessuna prova
+CLOCK_SKEW = 86400  # tolleranza per l'orologio riportato indietro
 
 
 def data_dir() -> Path:
@@ -75,8 +78,8 @@ def _read() -> dict | None:
         return None
 
 
-def _write(data: dict) -> None:
-    path = license_file()
+def _write(data: dict, path: Path | None = None) -> None:
+    path = path or license_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
     tmp.write_text(json.dumps(data))
@@ -102,11 +105,38 @@ class Offline(Exception):
     """Server non raggiungibile: non è un errore di licenza."""
 
 
+def trial(now: int) -> dict:
+    """Prova senza server: TRIAL_DAYS dal primo avvio. 'trial' (scritture permesse) o 'expired'.
+
+    Limite: senza server la data d'inizio resta in un file locale; cancellando la cartella dati
+    (e quindi anche il database) la prova riparte.
+    """
+    if TRIAL_DAYS <= 0:
+        return {"state": "none"}
+    path = data_dir() / "trial.json"
+    try:
+        t = json.loads(path.read_text())
+        start, seen = int(t["start"]), int(t["seen"])
+    except FileNotFoundError:
+        start = seen = now
+        _write({"start": start, "seen": seen}, path)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"state": "expired"}  # file manomesso o illeggibile: nessuna prova
+    if now + CLOCK_SKEW < seen:
+        return {"state": "expired"}  # orologio riportato indietro
+    if now - seen > 3600:  # al massimo una scrittura l'ora: status() gira a ogni richiesta di scrittura
+        _write({"start": start, "seen": now}, path)
+    left = start + TRIAL_DAYS * 86400 - now
+    if left <= 0:
+        return {"state": "expired"}
+    return {"state": "trial", "days_left": math.ceil(left / 86400)}
+
+
 def status(now: int | None = None) -> dict:
-    """Stato locale senza rete: 'none', 'active', 'readonly' o 'invalid'."""
+    """Stato locale senza rete: 'trial', 'expired', 'none', 'active', 'readonly' o 'invalid'."""
     data = _read()
     if not data:
-        return {"state": "none"}
+        return trial(now or int(time.time()))
     try:
         state = lic.verify(data["token"], public_key(), machine(), now or int(time.time()))
     except (ValueError, KeyError, OSError):  # OSError: chiave pubblica o ID macchina mancanti
@@ -128,7 +158,7 @@ def refresh(server: str = DEFAULT_SERVER) -> dict:
     """Rinnovo a ogni avvio con rete. Offline il token resta quello salvato."""
     data = _read()
     if not data:
-        return {"state": "none"}
+        return status()
     try:
         res = _post(server, "refresh", {"key": data["key"], "machine": machine()})
     except (urllib.error.URLError, OSError):
@@ -149,4 +179,4 @@ def deactivate(server: str = DEFAULT_SERVER) -> dict:
         except (urllib.error.URLError, OSError) as e:
             raise Offline("Connettiti per liberare il posto, poi riprova") from e
     license_file().unlink(missing_ok=True)
-    return {"state": "none"}
+    return status()
