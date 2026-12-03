@@ -2,7 +2,7 @@
 set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
-cp -r "$SRC/app" "$SRC/static" "$SRC/db" "$SRC/tests" "$T/"
+cp -r "$SRC/app" "$SRC/static" "$SRC/db" "$SRC/tests" "$SRC/fonts-ofl" "$T/"
 cd "$T"
 python3 -m pytest -q -p no:cacheprovider tests/test_core.py --rootdir=. -c /dev/null
 

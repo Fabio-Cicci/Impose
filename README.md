@@ -45,7 +45,8 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 - I font non incorporati nel PDF caricato vengono segnalati all'upload, ma non bloccano il lavoro.
 - Annotazioni e campi modulo dei PDF non vengono riportati nell'impose.
 - Docker e il driver psycopg reale non sono ancora stati provati: fare un collaudo sul VPS.
-- Solo font TTF; tinte piatte come colore Separation con CMYK di riferimento; niente PDF/VT, .xls.
+- Solo font TTF. Inclusi i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
+- Tinte piatte come colore Separation con CMYK di riferimento; niente PDF/VT, .xls.
 - Impose: mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.
 - Le sequenze salvate di impose restano nel browser.
 - Pagamenti non collegati; i limiti si cambiano nella tabella `plans`.

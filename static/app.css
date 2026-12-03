@@ -131,5 +131,7 @@ dialog::backdrop { background: #0f122299; backdrop-filter: blur(3px) }
 dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bg); color: #fff; padding: 12px 18px; border-radius: 12px; border-left: 4px solid var(--brand2); box-shadow: 0 14px 40px #0006; max-width: 80vw; white-space: pre-line; z-index: 9 }
 
+#thumbs figure[data-side=before] { box-shadow: inset 4px 0 0 var(--brand) }
+#thumbs figure[data-side=after] { box-shadow: inset -4px 0 0 var(--brand) }
 .link { font-size: 13px; text-align: center; color: var(--brand); text-decoration: none }
 [hidden] { display: none !important }

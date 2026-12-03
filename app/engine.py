@@ -22,7 +22,9 @@ from reportlab.pdfgen import canvas
 MM = 72 / 25.4
 STATE_DEFAULTS["fontName"] = "DejaVuSans"  # il default Times-Roman non verrebbe incorporato
 CHUNK = 500
-FONT_DIRS = [Path(p) for p in os.environ.get("FONT_DIRS", "/usr/share/fonts").split(":")]
+# font di sistema, poi quelli del progetto (Adobe Source, licenza SIL OFL)
+OFL_DIR = Path(__file__).resolve().parent.parent / "fonts-ofl"
+FONT_DIRS = [Path(p) for p in os.environ.get("FONT_DIRS", f"/usr/share/fonts:{OFL_DIR}").split(":")]
 BARCODES = {
     "code128": "Code128", "gs1-128": "Code128", "code39": "Standard39", "ean13": "EAN13",
     "ean8": "EAN8", "upca": "UPCA", "itf": "I2of5", "qr": "QR",

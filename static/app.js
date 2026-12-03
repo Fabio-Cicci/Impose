@@ -69,8 +69,13 @@ async function start() {
   $("#auth").hidden = true; $("#app").hidden = false;
   $("#invite").hidden = state.me.role !== "owner";
   quota(); loadJobs();
+  fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
   await Promise.all([loadTemplates(), loadAssets()]);
   openWizard();
+}
+function fillFonts(select, selected) {
+  select.replaceChildren(...state.me.fonts.map(f => h("option", { value: f }, f)));
+  select.value = selected;
 }
 function quota() {
   const m = state.me;
@@ -219,7 +224,7 @@ function props() {
   for (const [k, l] of [["x", "X mm"], ["y", "Y mm"], ["w", "Larghezza"], ["h", "Altezza"]]) out.push(input(l, el.box, k, "number"));
   const textual = ["text", "number", "counter"].includes(el.type);
   if (textual) {
-    out.push(choice("Font", el.style, "font", same(state.me.fonts)), input("Corpo pt", el.style, "size", "number"),
+    out.push(choice("Font", el.style, "font", same(state.me.fonts)), input("Dimensione (pt)", el.style, "size", "number"),
       choice("Allineamento", el.style, "align", { left: "Sinistra", center: "Centro", right: "Destra" }),
       choice("Se non entra", el, "overflow", { shrink: "Riduci", wrap: "A capo", error: "Segnala errore" }),
       );

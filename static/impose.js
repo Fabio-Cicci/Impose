@@ -20,7 +20,8 @@ function params() {
     "shift_x", "shift_y", "resize_w", "resize_h"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks"]) p[n] = form.elements[n].checked;
   p.stamps = val("stamp_text") ? [{ text: val("stamp_text"), pages: val("stamp_pages"), x: num("stamp_x"), y: num("stamp_y"),
-    size: num("stamp_size"), start: num("stamp_start"), pad: num("stamp_pad"), align: val("stamp_align") }] : [];
+    size: num("stamp_size"), start: num("stamp_start"), pad: num("stamp_pad"), align: val("stamp_align"),
+    font: val("stamp_font") }] : [];
   p.masks = num("mask_w") && num("mask_h") ? [{ pages: val("mask_pages"), x: num("mask_x"), y: num("mask_y"), w: num("mask_w"), h: num("mask_h") }] : [];
   p.overlays = val("overlay_id") ? [{ input_id: val("overlay_id"), pages: val("overlay_pages"), x: num("overlay_x"), y: num("overlay_y"), scale: num("overlay_scale") || 1 }] : [];
   return p;
@@ -61,6 +62,24 @@ async function thumbs() {
     const n = r.start + k;
     const d = h("figure", { className: imp.selected.has(n) ? "on" : "" },
       h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
+    // trascinamento: sposta la pagina prima o dopo quella di destinazione (metà sinistra/destra)
+    d.draggable = true;
+    d.ondragstart = e => e.dataTransfer.setData("text/plain", String(n));
+    d.ondragover = e => {
+      e.preventDefault();
+      const r = d.getBoundingClientRect();
+      d.dataset.side = e.clientX > r.left + r.width / 2 ? "after" : "before";
+    };
+    d.ondragleave = () => delete d.dataset.side;
+    d.ondrop = e => {
+      e.preventDefault();
+      const from = Number(e.dataTransfer.getData("text/plain")), side = d.dataset.side;
+      delete d.dataset.side;
+      const at = n + (side === "after" ? 1 : 0);
+      if (!from || at === from || at === from + 1) return; // stessa posizione
+      imp.ops.push({ op: "move", pages: String(from), at, count: 1 });
+      imp.selected.clear(); changed();
+    };
     d.onclick = e => {
       if (e.shiftKey && imp.last) for (let i = Math.min(n, imp.last); i <= Math.max(n, imp.last); i++) imp.selected.add(i);
       else imp.selected.has(n) ? imp.selected.delete(n) : imp.selected.add(n);
@@ -108,7 +127,7 @@ function listOps() {
     const del = h("button", { type: "button", title: "Rimuovi" }, "×");
     del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
     const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `in posizione ${o.at}`
-      : o.op === "rotate" ? `${o.angle}° ${o.pages || "tutte"}` : o.pages || "tutte";
+      : o.op === "rotate" ? `${o.angle}° ${o.pages || "tutte"}` : o.op === "move" ? `${o.pages} → prima di ${o.at}` : o.pages || "tutte";
     return h("li", {}, `${NAMES[o.op]} ${detail} `, del);
   }));
 }

@@ -86,6 +86,9 @@ with sync_playwright() as p:
     page.locator("#thumbs figure").nth(1).click()
     page.click("[data-op=delete]")
     expect(page.locator("#thumbs figure")).to_have_count(3, timeout=20_000)
+    # miniature: trascina la prima pagina prima della terza
+    page.drag_and_drop("#thumbs figure >> nth=0", "#thumbs figure >> nth=2", target_position={"x": 5, "y": 20})
+    expect(page.locator("#ops li").last).to_contain_text("Sposta")
     page.fill("#impose [name=bleed]", "3")
     page.select_option("#impose [name=bleed_mode]", "mirror")
     page.fill("#impose [name=mark_offset]", "4")

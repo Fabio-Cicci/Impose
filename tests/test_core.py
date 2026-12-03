@@ -266,3 +266,11 @@ def test_rotate_accumulates_and_rejects_other_angles():
     assert seq[0].rotate == 0
     with pytest.raises(ValueError):
         Op(op="rotate", angle=45)
+
+
+def test_ofl_fonts_bundled_and_embedded(tmp_path):
+    assert {"SourceSansPro-Regular", "SourceSerifPro-BoldIt", "SourceCodePro-It"} <= set(engine.fonts())
+    el = Element(**element(type="text", source="n", style={"font": "SourceSerifPro-Regular"}))
+    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Perché € à"]], tmp_path / "o.pdf")
+    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
+    assert fonts["SourceSerifPro-Regular"] is True
