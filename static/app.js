@@ -26,6 +26,7 @@ async function api(url, body, method) {
   if (!r.ok) {
     const e = (await r.json().catch(() => ({}))).error || "Errore " + r.status;
     if (r.status === 401 && url !== "login") showAuth();
+    if (r.status === 402) checkLicense(); // licenza scaduta o revocata durante la sessione
     if (!url.startsWith("impose/")) toast(e); // l'anteprima mostra l'errore sul posto
     throw new Error(e);
   }
@@ -85,6 +86,13 @@ async function checkLicense() {
   box.hidden = state === "active";
   box.querySelector("p").textContent = LICENSE_TEXT[state] || "";
   box.querySelector("form").hidden = state === "readonly";
+  setReadOnly(state !== "active");
+}
+// Sola lettura: disattiva i comandi di scrittura (.wr) e il contenuto dell'area di lavoro
+function setReadOnly(on) {
+  document.body.classList.toggle("readonly", on);
+  document.querySelectorAll("#app header .wr").forEach(e => (e.inert = on));
+  document.querySelectorAll("#app > *:not(header):not(#license)").forEach(e => (e.inert = on));
 }
 $("#licform").onsubmit = async e => {
   e.preventDefault();

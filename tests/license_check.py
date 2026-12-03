@@ -43,4 +43,12 @@ assert post("activate", {"key": key, "machine": m[3]})[0] == 200                
 assert post("activate", {"key": key, "machine": m[0]})[0] == 409                      # di nuovo pieno
 assert post("activate", {"key": "VDP-NON-VALIDA-0000", "machine": m[0]})[0] == 403
 assert post("activate", {"key": key, "machine": "zz"})[0] == 400
+# web area: elenco e liberazione tramite prefisso
+s, r = post("seats", {"key": key}); assert s == 200 and len(r["seats"]) == 3, r
+assert post("free", {"key": key, "prefix": m[3][:12]})[0] == 200                     # libera m[3]
+assert post("free", {"key": key, "prefix": m[3][:12]})[0] == 404                     # già libero
+assert post("free", {"key": key, "prefix": "zz"})[0] == 400
+assert post("seats", {"key": "VDP-NON-VALIDA-0000"})[0] == 200                       # chiave errata: nessun posto
+assert post("seats", {"key": "VDP-NON-VALIDA-0000"})[1]["seats"] == []
+assert post("activate", {"key": key, "machine": m[1]})[0] == 200                     # posto liberato dal portale
 print("License OK")

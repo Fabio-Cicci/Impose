@@ -20,7 +20,8 @@ from . import desktop_license as dl
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
 COOKIE = "vdp_desk"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
-OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset"}
+OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
+               "/api/license/seats", "/api/license/free"}  # liberare un posto serve anche con licenza scaduta
 
 
 def _token() -> str:

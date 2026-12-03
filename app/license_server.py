@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 
 from . import db, license as lic
 
@@ -84,6 +84,75 @@ async def deactivate(request: Request):
 
     await run_in_threadpool(release)
     return JSONResponse({"ok": True})
+
+
+PREFIX_RE = re.compile(r"^[0-9a-f]{12,64}$")
+
+
+async def seats(request: Request):
+    """Elenco installazioni. La chiave di licenza è la credenziale: nessun dato personale."""
+    kh = lic.key_hash(str((await _json(request)).get("key", "")))
+
+    def rows():
+        with db.tx("AUTH") as q:
+            return [{"prefix": r["machine_hash"][:12], "activated_at": str(r["activated_at"])[:16],
+                     "last_seen": str(r["last_seen"])[:16]}
+                    for r in q("SELECT machine_hash, activated_at, last_seen FROM activations "
+                               "WHERE key_hash=%s ORDER BY activated_at", (kh,))]
+
+    return JSONResponse({"seats": await run_in_threadpool(rows)})
+
+
+async def free_seat(request: Request):
+    b = await _json(request)
+    kh = lic.key_hash(str(b.get("key", "")))
+    prefix = str(b.get("prefix", "")).lower()
+    if not PREFIX_RE.match(prefix):
+        fail("Installazione non valida")
+
+    def release():
+        with db.tx("AUTH") as q:
+            return q("DELETE FROM activations WHERE key_hash=%s AND machine_hash LIKE %s RETURNING machine_hash",
+                     (kh, prefix + "%"))
+
+    if not await run_in_threadpool(release):
+        fail("Installazione non trovata", 404)
+    return JSONResponse({"ok": True})
+
+
+PORTAL = """<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Licenze VDP Studio</title>
+<style>body{font:16px system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 16px;color:#1a1a1a}
+input,button{font:inherit;padding:.5rem;margin:.25rem 0}input{width:100%;box-sizing:border-box}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #ddd}
+.err{color:#b00020}</style></head><body>
+<h1>Installazioni attive</h1>
+<form id="f"><input name="key" placeholder="VDP-XXXX-XXXX-XXXX-XXXX" autocomplete="off" required>
+<button>Mostra</button></form><p id="msg" class="err"></p><div id="out"></div>
+<script>
+const $=s=>document.querySelector(s);
+function cell(t){const td=document.createElement("td");td.textContent=t;return td}
+async function post(url,body){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Errore "+r.status);return j}
+let key="";
+async function show(){
+ const {seats}=await post("/api/license/seats",{key});
+ const t=document.createElement("table");
+ t.innerHTML="<tr><th>Installazione</th><th>Attivata</th><th>Ultimo accesso (UTC)</th><th></th></tr>";
+ for(const s of seats){const tr=document.createElement("tr");
+  tr.append(cell(s.prefix),cell(s.activated_at),cell(s.last_seen));
+  const td=document.createElement("td");const b=document.createElement("button");b.textContent="Libera";
+  b.onclick=async()=>{try{await post("/api/license/free",{key,prefix:s.prefix});await show()}catch(e){$("#msg").textContent=e.message}};
+  td.append(b);tr.append(td);t.append(tr)}
+ $("#out").replaceChildren(seats.length?t:document.createTextNode("Nessuna installazione attiva."));
+}
+$("#f").onsubmit=async e=>{e.preventDefault();$("#msg").textContent="";key=e.target.key.value.trim();
+ try{await show()}catch(err){$("#msg").textContent=err.message;$("#out").replaceChildren()}};
+</script></body></html>"""
+
+
+async def portal(request: Request):
+    return HTMLResponse(PORTAL, headers={"Content-Security-Policy": "default-src 'self' 'unsafe-inline'"})
 
 
 async def _json(request: Request) -> dict:
