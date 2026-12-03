@@ -13,6 +13,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      # pikepdf (>=10.14) e cryptography (>=43) non pubblicano più wheel per Mac Intel:
+      # si compilano da sorgente con qpdf e OpenSSL di Homebrew (cryptography usa Rust, già sul runner)
+      - name: Dipendenze native per Mac Intel
+        if: matrix.os == 'macos-15-intel'
+        run: |
+          brew install qpdf openssl@3 pkg-config
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix qpdf)" >> "$GITHUB_ENV"
       - run: pip install -r requirements.txt -r requirements-desktop.txt
       - name: Import smoke test
         run: python -c "import app.main, app.desktop_license, app.desktop_gate"
