@@ -107,7 +107,8 @@ function listOps() {
   $("#ops").replaceChildren(...imp.ops.map((o, i) => {
     const del = h("button", { type: "button", title: "Rimuovi" }, "×");
     del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
-    const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `in posizione ${o.at}` : o.pages || "tutte";
+    const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `in posizione ${o.at}`
+      : o.op === "rotate" ? `${o.angle}° ${o.pages || "tutte"}` : o.pages || "tutte";
     return h("li", {}, `${NAMES[o.op]} ${detail} `, del);
   }));
 }
@@ -118,6 +119,7 @@ for (const b of document.querySelectorAll("[data-op]")) {
     if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast("Seleziona o scrivi le pagine");
     const o = { op, pages, at, count: Number($("#count").value) || 1 };
     if (op === "insert_blank") o.pages = "";
+    if (op === "rotate") o.angle = Number($("#angle").value);
     if (op === "insert") Object.assign(o, { input_id: $("#insert_id").value, pages: $("#insert_pages").value });
     if (op === "shuffle") { o.rule = $("#rule").value; o.pages = ""; if (!o.rule) return toast("Scrivi la regola, es. 4 1 2 3"); }
     imp.ops.push(o);

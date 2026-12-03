@@ -253,3 +253,16 @@ def test_font_preflight(tmp_path):
     engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Mario"]], tmp_path / "o.pdf")
     fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
     assert fonts == {"DejaVuSans": True, "Helvetica": False}, fonts
+
+
+@pytest.mark.parametrize("angle,expected", [(90, 90), (180, 180), (270, 270)])
+def test_rotate_angles(angle, expected):
+    seq = sequence([Op(op="rotate", pages="1", angle=angle)], lambda d: 2)
+    assert seq[0].rotate == expected and seq[1].rotate == 0
+
+
+def test_rotate_accumulates_and_rejects_other_angles():
+    seq = sequence([Op(op="rotate", pages="1", angle=90), Op(op="rotate", pages="1", angle=270)], lambda d: 1)
+    assert seq[0].rotate == 0
+    with pytest.raises(ValueError):
+        Op(op="rotate", angle=45)
