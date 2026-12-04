@@ -173,6 +173,7 @@ async function uploadPdf(f) {
   }
 }
 function files() {
+  $("#copies").hidden = state.data?.name !== COPIES; // dati generati: si cambia solo il numero di copie
   $("#files").textContent = [state.pdf?.name, state.data && `${state.data.name} (${state.data.meta.records} record)`,
     state.images?.name].filter(Boolean).join(" · ") || "Carica PDF e dati.";
 }

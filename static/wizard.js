@@ -69,6 +69,31 @@ $("#wz-tpl").onchange = () => {
   step(2);
 };
 $("#wz-back").onclick = openWizard;
+
+// Senza file dati: una tabella di sole copie (colonna "copia" 1..N), basta per il numeratore.
+// Stesso percorso di un file caricato: anteprima, generazione e quote non cambiano.
+const COPIES = "copie.csv";
+const copiesFile = n => new File(["copia\n" + Array.from({ length: n }, (_, i) => i + 1).join("\n") + "\n"], COPIES, { type: "text/csv" });
+async function uploadCopies(n) {
+  const body = new FormData();
+  body.append("file", copiesFile(n));
+  return api("upload/data", body);
+}
+$("#wz-nodata").onsubmit = async e => {
+  e.preventDefault();
+  const n = Number(e.target.copies.value), owner = draft;
+  const data = await uploadCopies(n);
+  if (owner !== draft) return;
+  draft.data = data;
+  loadAssets(); openJob();
+};
+$("#copies").onclick = async () => {
+  const n = Number(prompt("Numero di copie", state.data.meta.records));
+  if (!Number.isInteger(n) || n < 1) return;
+  state.data = await uploadCopies(n);
+  $("#record").value = 1;
+  columns(); files(); loadAssets();
+};
 $("#wz-cancel").onclick = () => ($("#wizard").hidden = true);
 $("#wz-impose").onclick = () => { $("#wizard").hidden = true; view("impose"); };
 $("#wz-logout").onclick = () => $("#logout").click();

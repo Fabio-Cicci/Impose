@@ -50,6 +50,7 @@
   </header>
   <aside id="left">
     <h2>Campi</h2><p id="files">Carica PDF e dati.</p>
+    <button id="copies" class="wr" hidden>Numero di copie…</button>
     <div id="columns"></div>
     <div class="field" draggable="true" data-counter>Numeratore<br><small>&lt;&lt;numeratore&gt;&gt;</small></div>
   </aside>
@@ -190,9 +191,10 @@
       <div class="saved multi">oppure riparti da <select id="wz-tpl"></select></div>
     </section>
     <section id="step2" hidden>
-      <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato.</p>
+      <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato. Il file è facoltativo: per un solo numeratore bastano le copie.</p>
       <div class="chosen"><img id="wz-thumb" alt=""><div><b id="wz-name"></b><small id="wz-size"></small></div><button id="wz-back">Cambia PDF</button></div>
       <label class="drop" data-kind="data"><input type="file" id="wz-data" accept=".csv,.txt,.xlsx"><em>XLS</em><strong>Trascina qui Excel o CSV</strong><span>.xlsx, .csv o .txt · prima riga con i nomi dei campi</span></label>
+      <form id="wz-nodata" class="saved">oppure senza file: <label>copie <input name="copies" type="number" min="1" max="100000" value="100" required></label> <button>Continua senza dati</button></form>
     </section>
   </div>
 </div>
