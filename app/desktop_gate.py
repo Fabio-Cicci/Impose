@@ -10,7 +10,7 @@ import uuid
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import auth, db
@@ -57,7 +57,9 @@ async def enter(request: Request):
     """Il lanciatore apre /desk/enter?t=TOKEN una sola volta e salva il cookie."""
     if not hmac.compare_digest(request.query_params.get("t", ""), _token() or "\0"):
         return JSONResponse({"error": "Accesso negato"}, 403)
-    res = RedirectResponse("/", 303)
+    # pagina 200 invece di un 303: WKWebView (macOS) può ignorare i Set-Cookie dei reindirizzamenti
+    res = HTMLResponse('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/">'
+                       '<title>VDP Studio</title>', headers={"Cache-Control": "no-store"})
     res.set_cookie(COOKIE, _token(), httponly=True, samesite="strict", path="/")
     if AUTO_LOGIN:
         _session_cookie(res, *await run_in_threadpool(_local_owner))
