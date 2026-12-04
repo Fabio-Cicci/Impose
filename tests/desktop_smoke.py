@@ -48,9 +48,12 @@ assert call("POST", "/api/jobs", {"input_id": "x"})[0] == 403              # nie
 assert call("POST", "/api/desktop/terms", {"version": 3, "specific": False, "risk": True})[0] == 400
 assert call("POST", "/api/desktop/terms", {"version": 3, "specific": True, "risk": False})[0] == 400
 assert call("POST", "/api/desktop/terms", {"version": 3, "specific": True, "risk": True})[0] == 200
-assert json.loads(call("GET", "/api/desktop/prefs")[1]) == {"lang": "it", "units": "mm", "paper": "eu"}   # preferenze
+DEFAULT_PREFS = {"lang": "it", "units": "mm", "paper": "eu", "bleed_mode": "existing", "bleed": 0.0}
+assert json.loads(call("GET", "/api/desktop/prefs")[1]) == DEFAULT_PREFS                                   # preferenze
 call("POST", "/api/desktop/prefs", {"lang": "de", "units": "in", "paper": "xx"})                          # valore ignoto: scartato
-assert json.loads(call("GET", "/api/desktop/prefs")[1]) == {"lang": "de", "units": "in", "paper": "eu"}
+call("POST", "/api/desktop/prefs", {"bleed": 3, "bleed_mode": "mirror"})
+call("POST", "/api/desktop/prefs", {"bleed": 99})                                                          # oltre il limite: scartato
+assert json.loads(call("GET", "/api/desktop/prefs")[1]) == {**DEFAULT_PREFS, "lang": "de", "units": "in", "bleed": 3.0, "bleed_mode": "mirror"}
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
 assert s != 402, (s, body)                                                 # in prova si scrive
 import pathlib, tempfile                                                    # Chiudi: file del lavoro cancellati

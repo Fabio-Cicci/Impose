@@ -390,6 +390,29 @@ async def split(request):
 
 
 @private
+async def font_file(request):
+    """Il font come TTF singolo, per l'anteprima nella finestra «Scegli font»."""
+    ref = engine.fonts().get(request.query_params.get("name", ""))
+    if not ref:
+        fail("Font non trovato", 404)
+    headers = {"Cache-Control": "private, max-age=86400"}
+    if ref.path.suffix.lower() == ".ttf":
+        return FileResponse(ref.path, media_type="font/ttf", headers=headers)
+
+    def single():  # una faccia di una collezione .ttc
+        from fontTools.ttLib import TTFont as FT
+        buf = io.BytesIO()
+        f = FT(ref.path, fontNumber=ref.index, lazy=True)
+        try:
+            f.save(buf)
+        finally:
+            f.close()
+        return buf.getvalue()
+
+    return Response(await run_in_threadpool(single), media_type="font/ttf", headers=headers)
+
+
+@private
 async def font_upload(request):
     if request.state.role != "owner":
         fail("Solo il titolare può caricare font", 403)
@@ -712,6 +735,7 @@ app = Starlette(
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
+        Route("/api/fonts/file", font_file),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),
         Route("/api/license/deactivate", license_server.deactivate, methods=["POST"]),

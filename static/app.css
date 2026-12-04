@@ -256,3 +256,15 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 #montable th { position: sticky; top: 0; background: var(--panel) }
 #montable tr.warn td { background: rgba(245, 158, 11, .14) }
 #ileft details > button { width: 100% }
+
+.fontpick { padding: 3px 8px; font-weight: 700; margin-left: 6px }
+.fontsel { display: inline-flex; gap: 6px; align-items: center }
+.fontbar { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap }
+.fontbar input[type=text], .fontbar #fontsearch, .fontbar #fontsample { flex: 1; min-width: 160px }
+#fontlist { max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px }
+.frow { padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer }
+.frow:hover, .frow:focus { background: var(--panel2); outline: none }
+.frow.on { box-shadow: inset 3px 0 var(--accent) }
+.frow small { color: var(--mute); font-size: 11px }
+.frow .fsample { font-size: var(--fsize, 26px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.frow.nofont .fsample { opacity: .45; font-style: italic }

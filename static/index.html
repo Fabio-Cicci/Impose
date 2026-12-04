@@ -185,7 +185,7 @@
       <label>X<span class="u"></span> <input name="stamp_x" type="number" step="any" value="5"></label>
       <label>Y<span class="u"></span> <input name="stamp_y" type="number" step="any" value="5"></label>
       <label>Dimensione (pt) <input name="stamp_size" type="number" step="any" value="9"></label>
-      <label>Font <select name="stamp_font"></select></label>
+      <label>Font <select name="stamp_font"></select><button type="button" class="fontpick" data-for="stamp_font" title="Scegli il font con l'anteprima">Aa</button></label>
       <label>&lt;&lt;numero&gt;&gt; da <input name="stamp_start" type="number" step="1" value="1"></label>
       <label>Cifre <input name="stamp_pad" type="number" step="1" value="6"></label>
       <label>Rotazione <select name="stamp_rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
@@ -289,6 +289,9 @@
     <option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
   <label>Unità di misura <select name="units"><option value="mm">Sistema metrico (mm)</option><option value="in">Pollici (in)</option></select></label>
   <label>Formati carta <select name="paper"><option value="eu">Europei (A4, A3, SRA3…)</option><option value="us">Inglesi (Letter, Legal, Tabloid…)</option></select></label>
+  <label>Abbondanza predefinita<span class="u"></span> <input name="bleed" type="number" min="0" step="any"></label>
+  <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
+    <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
@@ -349,11 +352,22 @@
   <p class="hint">Crea pagine doppie da due pagine consecutive, senza segni né spazio. Imposta il layout; poi genera il PDF imposto.</p>
   <div class="dlg-f"><button id="joincancel">Annulla</button><button id="joinok" class="primary">Applica</button></div>
 </dialog>
+<dialog id="fontdlg" class="wide">
+  <h2>Scegli font</h2>
+  <div class="fontbar">
+    <input id="fontsearch" placeholder="Cerca per nome" autocomplete="off">
+    <input id="fontsample" value="Lorem ipsum dolor sit amet" aria-label="Testo di prova" autocomplete="off">
+    <label>Dimensione <input id="fontsize" type="range" min="12" max="56" value="26"></label>
+  </div>
+  <div id="fontlist" role="listbox"></div>
+  <div class="dlg-f"><button id="fontcancel">Annulla</button></div>
+</dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>
 <script src="/static/impose.js"></script>
 <script src="/static/project.js"></script>
 <script src="/static/i18n.js"></script>
+<script src="/static/fontpick.js"></script>
 <script src="/static/wizard.js"></script>
 </body>
 </html>

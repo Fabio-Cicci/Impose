@@ -240,6 +240,7 @@ function resetImpose() {
   Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
   imp.selected.clear();
   $("#sheetbox").hidden = true;
+  if (typeof applyBleedDefault === "function") applyBleedDefault();
   $("#bignum").replaceChildren(); $("#overlay").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
 }

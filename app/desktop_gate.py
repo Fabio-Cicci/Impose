@@ -198,7 +198,9 @@ async def terms_accept(request: Request):
     return JSONResponse({"accepted": True})
 
 
-PREFS = {"lang": ("it", "en", "es", "pt", "de"), "units": ("mm", "in"), "paper": ("eu", "us")}
+PREFS = {"lang": ("it", "en", "es", "pt", "de"), "units": ("mm", "in"), "paper": ("eu", "us"),
+         "bleed_mode": ("existing", "mirror", "scale")}
+BLEED_MAX = 20.0  # mm
 
 
 def _prefs_file():
@@ -219,11 +221,14 @@ async def prefs(request: Request):
         try:
             b = await request.json()
             cur.update({k: b[k] for k in PREFS if k in b and b[k] in PREFS[k]})
+            if "bleed" in b and isinstance(b["bleed"], (int, float)) and not isinstance(b["bleed"], bool) \
+                    and 0 <= b["bleed"] <= BLEED_MAX:
+                cur["bleed"] = float(b["bleed"])  # sempre in mm: la conversione in pollici è dell'interfaccia
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps(cur))
         except (ValueError, TypeError, OSError):
             return JSONResponse({"error": "Richiesta non valida"}, 400)
-    return JSONResponse({k: cur.get(k, v[0]) for k, v in PREFS.items()})
+    return JSONResponse({**{k: cur.get(k, v[0]) for k, v in PREFS.items()}, "bleed": cur.get("bleed", 0.0)})
 
 
 def routes() -> list[Route]:

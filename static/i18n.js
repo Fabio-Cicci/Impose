@@ -1,6 +1,6 @@
 // Preferenze (lingua, unità di misura, formati carta) e traduzione dell'interfaccia.
 // Il testo di partenza è l'italiano: ogni stringa non presente nel dizionario resta in italiano.
-const prefs = { lang: "it", units: "mm", paper: "eu" };
+const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing" }; // bleed sempre in mm
 const LANG_IDX = { en: 0, es: 1, pt: 2, de: 3 };
 const T = {
   // barra superiore
@@ -139,6 +139,15 @@ const T = {
   "Una sopra l'altra": ["One above the other", "Una sobre otra", "Uma sobre a outra", "Übereinander"],
   "Crea pagine doppie da due pagine consecutive, senza segni né spazio. Imposta il layout; poi genera il PDF imposto.": ["Creates double pages from two consecutive pages, with no marks or gap. It sets the layout; then generate the imposed PDF.", "Crea páginas dobles con dos páginas consecutivas, sin marcas ni espacio. Ajusta el diseño; luego genera el PDF impuesto.", "Cria páginas duplas a partir de duas páginas consecutivas, sem marcas nem espaço. Ajusta o layout; depois gere o PDF imposto.", "Erzeugt Doppelseiten aus zwei aufeinanderfolgenden Seiten, ohne Marken und Abstand. Stellt das Layout ein; danach das ausgeschossene PDF erzeugen."],
   "Rotazione": ["Rotation", "Rotación", "Rotação", "Drehung"],
+  "Scegli font": ["Choose font", "Elegir fuente", "Escolher fonte", "Schrift wählen"],
+  "Scegli il font con l'anteprima": ["Choose the font with a preview", "Elige la fuente con vista previa", "Escolha a fonte com pré-visualização", "Schrift mit Vorschau wählen"],
+  "Cerca per nome": ["Search by name", "Buscar por nombre", "Buscar por nome", "Nach Name suchen"],
+  "Testo di prova": ["Sample text", "Texto de prueba", "Texto de teste", "Beispieltext"],
+  "Dimensione": ["Size", "Tamaño", "Tamanho", "Größe"],
+  "Nessun font trovato": ["No font found", "Ninguna fuente encontrada", "Nenhuma fonte encontrada", "Keine Schrift gefunden"],
+  "Abbondanza predefinita": ["Default bleed", "Sangrado predeterminado", "Sangria padrão", "Standard-Beschnitt"],
+  "Metodo di abbondanza": ["Bleed method", "Método de sangrado", "Método de sangria", "Beschnittmethode"],
+  "L'abbondanza deve stare tra 0 e 20 mm": ["Bleed must be between 0 and 20 mm", "El sangrado debe estar entre 0 y 20 mm", "A sangria deve estar entre 0 e 20 mm", "Der Beschnitt muss zwischen 0 und 20 mm liegen"],
   // pannello impostazioni
   "Impose": ["Imposition", "Imposición", "Imposição", "Ausschießen"],
   "Cambia": ["Change", "Cambiar", "Alterar", "Ändern"],
@@ -323,14 +332,22 @@ function applyPrefs(prev = {}) {
   const keep = form.elements.preset.value;
   fillFormats();
   if (prev.paper && prev.paper !== prefs.paper && keep !== CUSTOM) syncPreset();
+  applyBleedDefault();
   if (!$("#iview").hidden) { if (imp.info) drawOverlay(); changed(); }
+}
+
+// i lavori nuovi partono con l'abbondanza predefinita; un lavoro aperto non viene toccato
+function applyBleedDefault() {
+  if (val("input_id")) return;
+  form.elements.bleed.value = fromMm(prefs.bleed);
+  form.elements.bleed_mode.value = prefs.bleed_mode;
 }
 
 async function loadPrefs() {
   let saved = {};
   try { saved = await (await fetch("/api/desktop/prefs")).json(); } catch { /* server: niente file locale */ }
   if (!saved.lang) { try { saved = JSON.parse(localStorage.getItem("vdp-prefs")) || {}; } catch { saved = {}; } }
-  for (const k of ["lang", "units", "paper"]) if (saved[k]) prefs[k] = saved[k];
+  for (const k of Object.keys(prefs)) if (saved[k] !== undefined) prefs[k] = saved[k];
   applyPrefs();
 }
 async function savePrefs() {
@@ -340,12 +357,16 @@ async function savePrefs() {
 
 const prefsdlg = $("#prefsdlg");
 $("#prefsbtn").onclick = () => {
-  for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = prefs[k];
+  for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
   prefsdlg.showModal();
 };
 prefsdlg.addEventListener("change", e => {
   const prev = { ...prefs };
-  prefs[e.target.name] = e.target.value;
+  if (e.target.name === "bleed") {
+    const mm = toMm(e.target.value);
+    if (!(mm >= 0 && mm <= 20)) return toast(t("L'abbondanza deve stare tra 0 e 20 mm"));
+    prefs.bleed = Math.round(mm * 100) / 100;
+  } else prefs[e.target.name] = e.target.value;
   applyPrefs(prev); savePrefs();
 });
 $("#prefsok").onclick = () => prefsdlg.close();

@@ -342,6 +342,12 @@ function props() {
   };
   const choice = (label, obj, key, opts) => row(label, select(opts, obj[key], v => { obj[key] = v; draw(); props(); }));
   const same = list => Object.fromEntries(list.map(v => [v, v]));
+  const fontRow = style => {
+    const s = select(same(state.me.fonts), style.font, v => { style.font = v; draw(); props(); });
+    const b = h("button", { type: "button", className: "fontpick", title: t("Scegli il font con l'anteprima") }, "Aa");
+    b.onclick = async () => { const f = await chooseFont(style.font); if (f) { style.font = f; draw(); props(); } };
+    return row("Font", h("span", { className: "fontsel" }, s, b));
+  };
   const out = [h("p", {}, el.type === "counter" ? "Numeratore" : el.source)];
   if (el.type !== "image") {
     const area = h("textarea", { value: el.content });
@@ -363,7 +369,7 @@ function props() {
   for (const [k, l] of [["x", "X mm"], ["y", "Y mm"], ["w", "Larghezza"], ["h", "Altezza"]]) out.push(input(l, el.box, k, "number"));
   const textual = ["text", "number", "counter"].includes(el.type);
   if (textual) {
-    out.push(choice("Font", el.style, "font", same(state.me.fonts)), input("Dimensione (pt)", el.style, "size", "number"),
+    out.push(fontRow(el.style), input("Dimensione (pt)", el.style, "size", "number"),
       choice("Allineamento", el.style, "align", { left: "Sinistra", center: "Centro", right: "Destra" }),
       choice("Se non entra", el, "overflow", { shrink: "Riduci", wrap: "A capo", error: "Segnala errore" }),
       );
@@ -461,7 +467,13 @@ async function loadAssets() {
   known = await api("assets");
   fillFiles(known);
 }
-$("#bleedbtn").onclick = () => (state.pdf ? $("#bleeddlg").showModal() : toast("Carica un PDF"));
+$("#bleedbtn").onclick = () => {
+  if (!state.pdf) return toast("Carica un PDF");
+  const f = $("#bleeddlg form");
+  if (prefs.bleed >= 0.5) f.elements.mm.value = prefs.bleed;
+  f.elements.mode.value = prefs.bleed_mode;
+  $("#bleeddlg").showModal();
+};
 $("#bleeddlg").onclose = async () => {
   if ($("#bleeddlg").returnValue !== "ok") return;
   const f = $("#bleeddlg form");
