@@ -2,9 +2,11 @@
 import logging
 import os
 import secrets
+import shutil
 import socket
 import threading
 import time
+import uuid
 
 import uvicorn
 
@@ -66,6 +68,36 @@ def start_backend() -> tuple[int, str]:
     return port, token
 
 
+class DeskApi:
+    """Esposta alla pagina come window.pywebview.api: dialoghi nativi che la webview non offre."""
+
+    def save_pdf(self, asset_id: str) -> dict:
+        """Chiede dove salvare il PDF generato e lo copia lì. Un link di download in WKWebView
+        sostituirebbe la pagina con il PDF, senza modo di tornare indietro."""
+        import webview
+
+        from . import db
+        try:
+            aid = str(uuid.UUID(str(asset_id)))
+        except ValueError:
+            return {"error": "Identificativo non valido"}
+        with db.tx("WORKER") as q:
+            r = q("SELECT name, path FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
+        if not r:
+            return {"error": "File non più disponibile: generalo di nuovo"}
+        save = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
+        dest = webview.windows[0].create_file_dialog(save, save_filename=r[0]["name"], file_types=("PDF (*.pdf)",))
+        if not dest:
+            return {"cancelled": True}
+        dest = dest if isinstance(dest, str) else dest[0]
+        try:
+            shutil.copyfile(r[0]["path"], dest)
+        except OSError as e:
+            logging.exception("salvataggio fallito")
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        return {"saved": dest}
+
+
 def _log_to_file() -> None:
     """App senza console: errori in <dati>/vdp.log, l'unico modo di diagnosticare un avvio fallito."""
     root = dl.data_dir()
@@ -107,7 +139,7 @@ def main() -> None:
         port, token = start_backend()
         logging.info("backend su 127.0.0.1:%s", port)
         webview.create_window("VDP Studio", f"http://127.0.0.1:{port}/desk/enter?t={token}",
-                              width=1280, height=860, min_size=(1024, 700))
+                              width=1280, height=860, min_size=(1024, 700), js_api=DeskApi())
         webview.start()
     except Exception:
         logging.exception("avvio fallito")

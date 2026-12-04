@@ -45,6 +45,17 @@ s, body = call("GET", "/api/me")
 assert s == 200 and json.loads(body)["role"] == "owner", body              # SQLite + cliente creato
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
 assert s != 402, (s, body)                                                 # in prova si scrive
+import pathlib, tempfile                                                    # Chiudi: file del lavoro cancellati
+from app import db
+f = pathlib.Path(tempfile.mkdtemp()) / "lavoro.pdf"
+f.write_bytes(b"%PDF-1.4")
+with db.tx("WORKER") as q:
+    t = q("SELECT tenant_id FROM memberships LIMIT 1")[0]["tenant_id"]
+    q("INSERT INTO assets(id,tenant_id,kind,name,path,bytes) VALUES (%s,%s,'pdf','lavoro.pdf',%s,8)",
+      ("00000000-0000-4000-8000-000000000001", t, str(f)))
+s, body = call("POST", "/api/desktop/close", {})
+assert s == 200 and json.loads(body)["closed"] >= 1 and not f.exists(), body
+assert json.loads(call("GET", "/api/assets")[1]) == []                     # nessun file nel menu
 from app import desktop_license as dl                                      # prova scaduta da 1 giorno
 dl._write({"start": int(__import__("time").time()) - 11 * 86400, "seen": int(__import__("time").time())},
           dl.data_dir() / "trial.json")

@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import uuid
+from pathlib import Path
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -24,7 +25,8 @@ AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
-               "/api/preview", "/api/impose/preview", "/api/impose/thumbs"}  # anteprime: calcolano, non salvano
+               "/api/preview", "/api/impose/preview", "/api/impose/thumbs",
+               "/api/desktop/close"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
 
 
 def _token() -> str:
@@ -158,6 +160,23 @@ async def setup(request: Request):
     return res
 
 
+def _close_work() -> int:
+    """Un solo lavoro in memoria: alla chiusura si cancellano i file; le righe restano per vincoli e quote."""
+    with db.tx("WORKER") as q:
+        q("UPDATE jobs SET status='failed', error='Lavoro chiuso' WHERE status IN ('queued','running')")
+        files = q("SELECT id, path FROM assets WHERE path<>''")
+        for a in files:
+            Path(a["path"]).unlink(missing_ok=True)
+            q("UPDATE assets SET path='', bytes=0 WHERE id=%s", (str(a["id"]),))
+    return len(files)
+
+
+async def close_work(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "Accesso negato"}, 403)
+    return JSONResponse({"closed": await run_in_threadpool(_close_work)})
+
+
 def routes() -> list[Route]:
     """Rotte aggiunte solo in modalità desktop."""
     return [
@@ -167,4 +186,5 @@ def routes() -> list[Route]:
         Route("/api/desktop/license/deactivate", license_deactivate, methods=["POST"]),
         Route("/api/desktop/setup", setup_status),
         Route("/api/desktop/setup", setup, methods=["POST"]),
+        Route("/api/desktop/close", close_work, methods=["POST"]),
     ]

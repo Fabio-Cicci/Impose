@@ -39,9 +39,11 @@
     <label class="btn wr">Cambia dati<input type="file" id="up-data" accept=".csv,.txt,.xlsx" hidden></label>
     <label class="btn wr">Immagini ZIP<input type="file" id="up-images" accept=".zip" hidden></label>
     <label class="btn wr" id="fontbtn" hidden>Carica font<input type="file" id="up-font" accept=".ttf" hidden></label>
-    <select id="tpl" class="wr"><option value="">Modelli salvati</option></select>
-    <button id="save" class="wr">Salva modello</button>
+    <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
+    <button id="save" class="wr multi">Salva modello</button>
     <button id="generate" class="primary wr">Genera PDF</button>
+    <button id="savepdf" title="Salva il PDF generato">Salva</button>
+    <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
     <button id="logout">Esci</button>
@@ -104,7 +106,7 @@
       <h2>Impose</h2>
     <form id="impose">
       <label>PDF <select name="input_id"></select></label>
-      <div class="row"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
+      <div class="row multi"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
       <details open><summary>Layout</summary>
       <label>Modo <select name="mode">
         <option value="cut_stack">Cut &amp; stack</option><option value="nup">N-up</option>
@@ -185,7 +187,7 @@
     <section id="step1">
       <h1>Nuovo lavoro</h1><p>Inizia dal PDF che farà da base grafica.</p>
       <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
-      <div class="saved">oppure riparti da <select id="wz-tpl"></select></div>
+      <div class="saved multi">oppure riparti da <select id="wz-tpl"></select></div>
     </section>
     <section id="step2" hidden>
       <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato.</p>

@@ -64,6 +64,7 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 - Area web: `https://<dominio>/licenze` mostra le installazioni attive della chiave e permette di liberarne una (la chiave fa da credenziale).
 - Prova offline: 10 giorni dal primo avvio senza collegarsi al server (`VDP_TRIAL_DAYS`, 0 = nessuna prova). Un orologio riportato indietro chiude la prova. Limite: cancellando la cartella dati (database compreso) la prova riparte.
 - Accesso automatico (versione di prova): niente credenziali, si entra con un titolare locale e una password casuale mai mostrata. `VDP_AUTO_LOGIN=0` riattiva la schermata di accesso per la versione definitiva.
+- Desktop: un solo lavoro in memoria. **Salva** chiede dove salvare il PDF generato (dialogo nativo, `window.pywebview.api.save_pdf`); **Chiudi** e **Nuovo lavoro** cancellano i file del lavoro aperto, come ogni avvio. Niente modelli né sequenze salvati.
 - Senza licenza attiva l'app è in sola lettura: i comandi di scrittura sono disattivati e il server risponde 402.
 - Token firmato valido 60 giorni dall'ultimo rinnovo online; oltre, il client passa in sola lettura.
 - Limiti noti: un token già emesso resta valido fino alla sua scadenza anche se la licenza viene revocata; l'area `/licenze` non ha limite di tentativi per IP (la chiave ha circa 79 bit di entropia, ma da aggiungere un rate limit prima della produzione).

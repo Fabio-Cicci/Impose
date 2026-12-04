@@ -72,7 +72,7 @@ with sync_playwright() as p:
     expect(page.locator("#iright .job").first).to_contain_text("impose · 10000 pag. · pronto", timeout=400_000)
     print(f"Impose: {time.time() - start:.0f}s")
     with page.expect_download() as d:
-        page.locator("#iright .job a").first.click()
+        page.locator("#iright .job [data-save]").first.click()
     d.value.save_as(out / "imposto.pdf")
     # la scelta del PDF sopravvive all'aggiornamento dell'elenco
     assert page.eval_on_selector("#impose [name=input_id]", "s => s.selectedOptions[0].text") == "vdp_biglietto.pdf"

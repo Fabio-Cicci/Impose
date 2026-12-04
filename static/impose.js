@@ -40,6 +40,13 @@ function fillFiles(assets) {
   if (!imp.info && !$("#iview").hidden) changed();
 }
 
+function resetImpose() {
+  Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
+  imp.selected.clear();
+  $("#sheet").hidden = true;
+  for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
+}
+
 let timer;
 function changed() { clearTimeout(timer); timer = setTimeout(update, 400); }
 form.onchange = e => {
@@ -201,8 +208,7 @@ $("#presets").onchange = e => {
 form.onsubmit = async e => {
   e.preventDefault();
   if (!val("input_id")) return toast("Scegli un PDF");
-  await api("jobs", request({ kind: "impose" }));
-  toast("Lavoro in coda"); refresh();
+  queued(await api("jobs", request({ kind: "impose" })));
 };
 function view(name) {
   $("#iview").hidden = name !== "impose";

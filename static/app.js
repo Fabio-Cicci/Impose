@@ -1,6 +1,7 @@
 const $ = s => document.querySelector(s);
 let PX = 96 / 25.4; // pixel per mm, in base allo zoom
-const state = { pdf: null, data: null, images: null, elements: [], selected: null, me: null };
+const state = { pdf: null, data: null, images: null, elements: [], selected: null, me: null, jobIds: [] };
+let isDesk = false; // app desktop: un solo lavoro alla volta, salvataggio con dialogo nativo
 const hashParams = new URLSearchParams(location.hash.slice(1));
 const invite = hashParams.get("invite"), resetToken = hashParams.get("reset");
 
@@ -110,10 +111,14 @@ async function start() {
   state.me = await api("me");
   await checkLicense();
   $("#auth").hidden = true; $("#app").hidden = false;
-  const desk = await fetch("/api/desktop/setup").then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  const desk = await fetch("/api/desktop/setup").then(r => r.ok ? r.json() : null).catch(() => null);
+  isDesk = !!desk;
+  document.body.classList.toggle("desk", isDesk);
+  // ogni avvio parte pulito: lo stato dell'editor non sopravvive alla chiusura, i file rimasti sarebbero orfani
+  if (isDesk) await api("desktop/close", {});
   // desktop di prova senza credenziali: un solo utente locale, niente inviti né uscita
-  for (const id of ["#logout", "#wz-logout"]) $(id).hidden = !!desk.auto;
-  $("#invite").hidden = state.me.role !== "owner" || !!desk.auto;
+  for (const id of ["#logout", "#wz-logout"]) $(id).hidden = !!desk?.auto;
+  $("#invite").hidden = state.me.role !== "owner" || !!desk?.auto;
   $("#fontbtn").hidden = state.me.role !== "owner";
   quota(); loadJobs();
   fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
@@ -349,7 +354,8 @@ $("#preview").onclick = async () => {
   $("#bg").src = URL.createObjectURL(blob);
   $("#layer").hidden = true; $("#edit").hidden = false;
 };
-$("#generate").onclick = async () => { await api("jobs", payload()); toast("Lavoro in coda"); refresh(); };
+$("#generate").onclick = async () => queued(await api("jobs", payload()));
+function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Salva"); refresh(); }
 
 $("#save").onclick = async () => {
   if (!state.pdf) return toast("Carica un PDF");
@@ -388,13 +394,20 @@ $("#bleeddlg").onclose = async () => {
   showPage(); draw(); files(); loadAssets();
 };
 
-let outputs = 0;
+let outputs = 0, lastJobs = [];
+// desktop: solo i PDF del lavoro aperto
+const currentJobs = () => (isDesk ? lastJobs.filter(j => state.jobIds.includes(j.id)) : lastJobs);
 async function loadJobs() {
-  const jobs = await api("jobs");
+  lastJobs = await api("jobs");
+  const jobs = currentJobs();
   const list = jobs.map(j => {
     const label = { queued: "in coda", running: `${Math.round(100 * j.done / j.pages)}%`, done: "pronto", failed: "errore" }[j.status];
     const d = h("div", { className: "job" }, `${j.kind} · ${j.pages} pag. · ${label} `);
-    if (j.output_id) d.append(h("a", { href: `/api/assets/${j.output_id}/download` }, "Scarica"));
+    if (j.output_id) {
+      const b = h("button", { type: "button", className: "link" }, isDesk ? "Salva…" : "Scarica");
+      b.dataset.save = j.output_id; // delega: i nodi sono clonati nei due pannelli
+      d.append(b);
+    }
     if (j.error) d.append("\n" + j.error);
     return d;
   });
@@ -412,4 +425,34 @@ $("#invite").onclick = async () => {
   prompt("Copia e invia questo link (valido 7 giorni)", `${location.origin}/#invite=${token}`);
 };
 $("#logout").onclick = async () => { await api("logout", {}); showAuth(); };
+
+// Salva: nel desktop un dialogo nativo sceglie dove; un link di download sostituirebbe la pagina (WKWebView)
+async function savePdf(id) {
+  const desk = window.pywebview?.api;
+  if (!desk) return h("a", { href: `/api/assets/${id}/download`, download: "" }).click();
+  const r = await desk.save_pdf(id);
+  if (r.error) toast(r.error); else if (r.saved) toast("PDF salvato in " + r.saved);
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-save]");
+  if (b) savePdf(b.dataset.save);
+});
+$("#savepdf").onclick = async () => {
+  await loadJobs();
+  const j = currentJobs()[0]; // il più recente
+  if (!j) return toast("Genera prima il PDF");
+  if (j.status === "failed") return toast(j.error || "Generazione non riuscita");
+  if (!j.output_id) return toast("PDF in preparazione: attendi qualche secondo");
+  savePdf(j.output_id);
+};
+// Chiudi: un solo lavoro in memoria. Nel desktop cancella i file del lavoro; sul server azzera solo la vista
+async function closeWork() {
+  if ((state.pdf || state.jobIds.length) && !confirm("Chiudere il lavoro? I PDF non salvati andranno persi.")) return;
+  if (isDesk) await api("desktop/close", {});
+  Object.assign(state, { pdf: null, data: null, images: null, elements: [], selected: null, jobIds: [] });
+  resetImpose();
+  await loadAssets(); loadJobs();
+  openWizard();
+}
+$("#closejob").onclick = closeWork;
 

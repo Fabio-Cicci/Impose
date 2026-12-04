@@ -72,7 +72,8 @@ $("#wz-back").onclick = openWizard;
 $("#wz-cancel").onclick = () => ($("#wizard").hidden = true);
 $("#wz-impose").onclick = () => { $("#wizard").hidden = true; view("impose"); };
 $("#wz-logout").onclick = () => $("#logout").click();
-$("#newjob").onclick = openWizard;
+// desktop: il nuovo lavoro chiude quello aperto (uno solo in memoria); sul server si può tornare indietro
+$("#newjob").onclick = () => (isDesk && (state.pdf || state.jobIds.length) ? closeWork() : openWizard());
 document.querySelector("[data-view=vdp]").addEventListener("click", () => {
   if (!state.pdf || !state.data) openWizard(); else showPage();
 });
