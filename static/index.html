@@ -42,7 +42,9 @@
     <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
     <button id="save" class="wr multi">Salva modello</button>
     <button id="generate" class="primary wr">Genera PDF</button>
-    <button id="savepdf" title="Salva il PDF generato">Salva</button>
+    <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
+    <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
+    <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
     <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
@@ -189,6 +191,7 @@
       <h1>Nuovo lavoro</h1><p>Inizia dal PDF che farà da base grafica.</p>
       <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
       <div class="saved multi">oppure riparti da <select id="wz-tpl"></select></div>
+      <div class="saved deskonly">oppure <button type="button" class="openproject">Apri un lavoro salvato…</button></div>
     </section>
     <section id="step2" hidden>
       <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato. Il file è facoltativo: per un solo numeratore bastano le copie.</p>
@@ -225,6 +228,7 @@
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>
 <script src="/static/impose.js"></script>
+<script src="/static/project.js"></script>
 <script src="/static/wizard.js"></script>
 </body>
 </html>

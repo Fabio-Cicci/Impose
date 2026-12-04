@@ -356,7 +356,7 @@ $("#preview").onclick = async () => {
   $("#layer").hidden = true; $("#edit").hidden = false;
 };
 $("#generate").onclick = async () => queued(await api("jobs", payload()));
-function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Salva"); refresh(); }
+function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
 
 $("#save").onclick = async () => {
   if (!state.pdf) return toast("Carica un PDF");
@@ -405,7 +405,7 @@ async function loadJobs() {
     const label = { queued: "in coda", running: `${Math.round(100 * j.done / j.pages)}%`, done: "pronto", failed: "errore" }[j.status];
     const d = h("div", { className: "job" }, `${j.kind} · ${j.pages} pag. · ${label} `);
     if (j.output_id) {
-      const b = h("button", { type: "button", className: "link" }, isDesk ? "Salva…" : "Scarica");
+      const b = h("button", { type: "button", className: "link" }, isDesk ? "Esporta…" : "Scarica");
       b.dataset.save = j.output_id; // delega: i nodi sono clonati nei due pannelli
       d.append(b);
     }

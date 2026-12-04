@@ -520,3 +520,48 @@ def test_desktop_offline_trial(tmp_path, monkeypatch):
     assert dl.status(t0 + 2 * day)["state"] == "trial"
     monkeypatch.setattr(dl, "TRIAL_DAYS", 0)
     assert dl.status(t0)["state"] == "none"                             # build senza prova
+
+
+def test_project_file_roundtrip_and_safety(tmp_path, monkeypatch):
+    """.vdp: riferimenti ai file reimportati con nuovi id; rifiutati percorsi fuori da files/ e file estranei."""
+    import json as _json
+    import zipfile as _zip
+
+    from app import project, storage
+
+    monkeypatch.setattr(storage, "ROOT", tmp_path / "data")
+
+    def build(manifest, files):
+        path = tmp_path / f"l{len(list(tmp_path.glob('*.vdp')))}.vdp"
+        with _zip.ZipFile(path, "w") as z:
+            z.writestr("project.json", _json.dumps(manifest))
+            for arc, raw in files.items():
+                z.writestr(arc, raw)
+        return path
+
+    seen = []
+
+    def ingest(kind, path, name):
+        seen.append((kind, name, path.read_bytes()))
+        return f"id-{len(seen)}", {"ok": True}
+
+    ref = {"$file": "files/1-dati.csv", "name": "dati.csv", "kind": "data"}
+    good = build({"format": "vdp-studio", "version": 1, "editor": {"data": ref, "elements": [{"x": 1}]},
+                  "impose": {"ops": [{"op": "insert", "input_id": {"$file": "files/2-out.pdf", "kind": "output"}}]}},
+                 {"files/1-dati.csv": b"a\n1\n", "files/2-out.pdf": b"%PDF"})
+    body = project.unpack("t1", good, ingest)
+    assert body["editor"]["data"]["$asset"] == "id-1" and body["editor"]["elements"] == [{"x": 1}]
+    assert body["impose"]["ops"][0]["input_id"]["kind"] == "pdf"     # un PDF generato torna PDF normale
+    assert [s[:2] for s in seen] == [("data", "dati.csv"), ("pdf", "2-out.pdf")]
+
+    for bad in (
+        build({"format": "vdp-studio", "version": 1, "x": {"$file": "../../etc/passwd", "kind": "data"}}, {}),
+        build({"format": "vdp-studio", "version": 1, "x": {"$file": "files/a", "kind": "script"}}, {"files/a": b"1"}),
+        build({"format": "altro", "version": 1}, {}),
+        build({"format": "vdp-studio", "version": 99}, {}),
+    ):
+        with pytest.raises(project.ProjectError):
+            project.unpack("t1", bad, ingest)
+    (tmp_path / "rotto.vdp").write_bytes(b"non zip")
+    with pytest.raises(project.ProjectError):
+        project.unpack("t1", tmp_path / "rotto.vdp", ingest)

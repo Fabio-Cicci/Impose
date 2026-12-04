@@ -7,6 +7,7 @@ import socket
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import uvicorn
 
@@ -68,14 +69,36 @@ def start_backend() -> tuple[int, str]:
     return port, token
 
 
+def _dialog(kind: str, **kw):
+    """Dialogo nativo di pywebview (OPEN/SAVE); restituisce un percorso o None se annullato."""
+    import webview
+
+    const = getattr(getattr(webview, "FileDialog", None), kind, None) or getattr(webview, f"{kind}_DIALOG")
+    res = webview.windows[0].create_file_dialog(const, **kw)
+    if not res:
+        return None
+    return Path(res if isinstance(res, str) else res[0])
+
+
+def _tenant() -> str:
+    from . import db
+    with db.tx("WORKER") as q:
+        return str(q("SELECT tenant_id FROM memberships ORDER BY role='owner' DESC LIMIT 1")[0]["tenant_id"])
+
+
+PROJECT_TYPES = ("Lavoro VDP Studio (*.vdp)",)
+
+
 class DeskApi:
-    """Esposta alla pagina come window.pywebview.api: dialoghi nativi che la webview non offre."""
+    """Esposta alla pagina come window.pywebview.api: dialoghi nativi che la webview non offre.
+    Un link di download in WKWebView sostituirebbe la pagina, senza modo di tornare indietro."""
+
+    def __init__(self):
+        self._picked: Path | None = None  # file scelto con pick_project: open_project apre solo quello
+        self._last: Path | None = None    # ultimo lavoro aperto o salvato: proposto al salvataggio
 
     def save_pdf(self, asset_id: str) -> dict:
-        """Chiede dove salvare il PDF generato e lo copia lì. Un link di download in WKWebView
-        sostituirebbe la pagina con il PDF, senza modo di tornare indietro."""
-        import webview
-
+        """Chiede dove salvare il PDF generato e lo copia lì."""
         from . import db
         try:
             aid = str(uuid.UUID(str(asset_id)))
@@ -85,17 +108,68 @@ class DeskApi:
             r = q("SELECT name, path FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
         if not r:
             return {"error": "File non più disponibile: generalo di nuovo"}
-        save = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
-        dest = webview.windows[0].create_file_dialog(save, save_filename=r[0]["name"], file_types=("PDF (*.pdf)",))
+        dest = _dialog("SAVE", save_filename=r[0]["name"], file_types=("PDF (*.pdf)",))
         if not dest:
             return {"cancelled": True}
-        dest = dest if isinstance(dest, str) else dest[0]
         try:
             shutil.copyfile(r[0]["path"], dest)
         except OSError as e:
             logging.exception("salvataggio fallito")
             return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
-        return {"saved": dest}
+        return {"saved": str(dest)}
+
+    def save_project(self, manifest: dict, name: str = "Lavoro") -> dict:
+        """Salva il lavoro (.vdp: ZIP con impostazioni e file) dove sceglie l'utente."""
+        from . import project
+        default = self._last.name if self._last else f"{Path(str(name)).stem or 'Lavoro'}.vdp"
+        kw = {"directory": str(self._last.parent)} if self._last else {}
+        dest = _dialog("SAVE", save_filename=default, file_types=PROJECT_TYPES, **kw)
+        if not dest:
+            return {"cancelled": True}
+        dest = dest if dest.suffix.lower() == ".vdp" else dest.with_name(dest.name + ".vdp")
+        try:
+            project.pack(_tenant(), manifest, dest)
+        except project.ProjectError as e:
+            return {"error": str(e)}
+        except OSError as e:
+            logging.exception("salvataggio del lavoro fallito")
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        self._last = dest
+        return {"saved": str(dest)}
+
+    def pick_project(self) -> dict:
+        """Primo passo di Apri: solo la scelta del file. L'interfaccia chiude il lavoro aperto solo dopo."""
+        path = _dialog("OPEN", file_types=PROJECT_TYPES + ("Tutti i file (*.*)",))
+        self._picked = path
+        return {"path": str(path)} if path else {"cancelled": True}
+
+    def open_project(self) -> dict:
+        """Secondo passo di Apri: reimporta i file del lavoro scelto e restituisce il progetto."""
+        from . import project, storage
+        from .main import inspect
+
+        src, self._picked = self._picked, None
+        if not src:
+            return {"error": "Nessun lavoro scelto"}
+        tenant = _tenant()
+
+        def ingest(kind, path, name):
+            try:
+                meta = inspect(kind, path, name)
+            except Exception:
+                path.unlink(missing_ok=True)
+                raise
+            return storage.register("WORKER", tenant, kind, path, name, meta), meta
+
+        try:
+            body = project.unpack(tenant, src, ingest)
+        except ValueError as e:  # ProjectError e RenderError: messaggi per l'utente
+            return {"error": str(e)}
+        except Exception:
+            logging.exception("apertura del lavoro fallita")
+            return {"error": "Apertura non riuscita: file danneggiato o illeggibile"}
+        self._last = src
+        return {"project": body, "name": src.name}
 
 
 def _log_to_file() -> None:

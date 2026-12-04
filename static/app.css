@@ -190,3 +190,5 @@ body.desk .multi { display: none !important; }
 button.link { background: none; border: 0; padding: 0 4px; cursor: pointer; font: inherit; font-size: 13px; }
 #wz-nodata input { width: 90px; margin: 0 6px }
 #copies { margin: 0 0 10px }
+/* Apri/Salva lavoro: solo nell'app desktop (dialoghi di sistema) */
+body:not(.desk) .deskonly { display: none !important; }
