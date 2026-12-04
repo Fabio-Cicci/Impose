@@ -83,20 +83,50 @@ function updateButtons() {
   for (const id of ["#saveproject", "#closejob"]) $(id).disabled = !open;
 }
 // "Cambia": carica un altro PDF e lo sceglie per l'impose, senza menu con l'elenco dei file
+async function usePdf(a) {
+  await loadAssets();
+  form.elements.input_id.value = a.id;
+  Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
+  fillFiles(known); changed();
+}
 $("#up-impdf").onchange = async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
   const f = new FormData();
   f.append("file", file);
+  try { await usePdf(await uploadPdf(f)); } catch (err) { toast(err); }
+};
+// PDF di prova
+const sampledlg = $("#sampledlg");
+$("#sampleopen").onclick = () => {
+  sampledlg.querySelector("[name=w]").value = fromMm(148); sampledlg.querySelector("[name=h]").value = fromMm(210);
+  sampledlg.showModal();
+};
+$("#samplecancel").onclick = () => sampledlg.close();
+$("#sampleok").onclick = async () => {
+  const v = n => sampledlg.querySelector(`[name=${n}]`).value;
   try {
-    const a = await uploadPdf(f);
-    await loadAssets();
-    form.elements.input_id.value = a.id;
-    Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
-    fillFiles(known); changed();
+    const a = await api("sample", { pages: Number(v("pages")), w: toMm(v("w")), h: toMm(v("h")) });
+    sampledlg.close(); await usePdf(a);
   } catch (err) { toast(err); }
 };
+// assistente creep: spessore per foglio piegato -> campo "Creep"
+const creepdlg = $("#creepdlg");
+const creepField = n => creepdlg.querySelector(`[name=${n}]`);
+function creepCalc() {
+  const gsm = Number(creepField("gsm").value), bulk = Number(creepField("bulk").value);
+  if (document.activeElement !== creepField("thick") && gsm > 0 && bulk > 0) creepField("thick").value = fromMm(gsm * bulk / 1000);
+  const mm = toMm(creepField("thick").value) || 0;
+  const per = val("mode") === "perfect" ? num("signature") : imp.total;
+  const sheets = Math.ceil(per / 4), total = mm * Math.max(0, sheets - 1);
+  $("#creepsum").textContent = `${t("Creep per foglio")}: ${fmt(mm)} ${unit()} · ${sheets} ${t("fogli")} · ${t("scorrimento massimo")}: ${fmt(total)} ${unit()}`;
+  return mm;
+}
+$("#creepopen").onclick = () => { creepField("thick").value = ""; creepCalc(); creepdlg.showModal(); };
+creepdlg.addEventListener("input", creepCalc);
+$("#creepcancel").onclick = () => creepdlg.close();
+$("#creepok").onclick = () => { form.elements.creep.value = fromMm(creepCalc()); creepdlg.close(); changed(); };
 
 function resetImpose() {
   Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
@@ -197,12 +227,12 @@ function ranges(set) {
   return out.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",");
 }
 const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti", rotate: "Ruota", insert_blank: "Pagine bianche",
-  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina" };
+  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri" };
 function listOps() {
   $("#ops").replaceChildren(...imp.ops.map((o, i) => {
     const del = h("button", { type: "button", title: "Rimuovi" }, "×");
     del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
-    const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
+    const detail = o.op === "interleave" ? (o.reverse ? t("retri al contrario") : "") : o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
       : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}` : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
     return h("li", {}, `${t(NAMES[o.op])} ${detail} `, del);
   }));
@@ -216,6 +246,10 @@ for (const b of document.querySelectorAll("[data-op]")) {
     if (op === "insert_blank") o.pages = "";
     if (op === "rotate") o.angle = Number($("#angle").value);
     if (op === "insert") Object.assign(o, { input_id: $("#insert_id").value, pages: $("#insert_pages").value });
+    if (op === "interleave") {
+      o.reverse = $("#revback").checked; o.pages = "";
+      if (b.hasAttribute("data-file")) { o.input_id = $("#insert_id").value; if (!o.input_id || o.input_id === val("input_id")) return toast(t("Scegli il file dei retri nel menu sopra")); }
+    }
     if (op === "shuffle") { o.rule = $("#rule").value; o.pages = ""; if (!o.rule) return toast("Scrivi la regola, es. 4 1 2 3"); }
     push(o);
     imp.selected.clear(); $("#range").value = "";

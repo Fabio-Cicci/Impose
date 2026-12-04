@@ -16,13 +16,14 @@ MAX_PAGES = 20_000
 
 
 class Op(BaseModel):
-    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle"]
+    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle", "interleave"]
     pages: str = Field("", max_length=4000)  # "1-3,5,ultima", "pari", "dispari"; vuoto = tutte
     at: int = Field(1, ge=1)  # inserisce prima di questa posizione
     count: int = Field(1, ge=1, le=1000)
     angle: Literal[90, 180, 270] = 90
     input_id: str = ""
     rule: str = Field("", max_length=2000)  # shuffle: "4 1 2 3", 0 = bianca
+    reverse: bool = False  # interleave: i retri arrivano in ordine inverso (pila girata sullo scanner)
 
 
 class Stamp(BaseModel):
@@ -82,29 +83,29 @@ class Ref:
 def parse_pages(spec: str, n: int) -> list[int]:
     """Indici 0-based nell'ordine scritto."""
     spec = spec.strip().lower()
-    if spec in ("", "tutte"):
+    if spec in ("", "tutte", "all"):
         return list(range(n))
-    if spec in ("pari", "dispari"):
-        return list(range(1 if spec == "pari" else 0, n, 2))
+    if spec in ("pari", "dispari", "even", "odd"):
+        return list(range(1 if spec in ("pari", "even") else 0, n, 2))
+
+    tok = r"(?:ultim[ao]|last)(?:\s*-\s*\d+)?|\d+"
 
     def num(t):
-        t = t.strip()
-        m = re.fullmatch(r"ultima(?:-(\d+))?|(\d+)", t)
+        m = re.fullmatch(r"(?:(?:ultim[ao]|last)(?:\s*-\s*(\d+))?)|(\d+)", t.strip())
         v = (int(m[2]) if m[2] else n - int(m[1] or 0)) if m else 0
         if not 1 <= v <= n:
-            raise RenderError(f"Pagina non valida: {t!r} (il documento ne ha {n})")
+            raise RenderError(f"Pagina non valida: {t.strip()!r} (il documento ne ha {n})")
         return v - 1
 
     out = []
     for part in spec.split(","):
-        a, sep, b = part.partition("..") if ".." in part else part.partition("-")
-        if a.strip() == "ultima" and sep == "-" and b.strip().isdigit():
-            a, sep = part, ""  # "ultima-2" è una singola pagina
-        if sep:
-            i, j = num(a), num(b)
-            out += range(i, j + 1) if i <= j else range(i, j - 1, -1)
-        else:
-            out.append(num(a))
+        # "a..b" o "a-b", con a e b numeri o "ultima[-k]": "ultima-3-ultima-1", "2..ultima-1"; a > b = ordine inverso
+        m = re.fullmatch(rf"\s*({tok})\s*(?:(?:\.\.|-)\s*({tok}))?\s*", part)
+        if not m:
+            raise RenderError(f"Pagina non valida: {part.strip()!r} (il documento ne ha {n})")
+        i = num(m[1])
+        j = num(m[2]) if m[2] else i
+        out += range(i, j + 1) if i <= j else range(i, j - 1, -1)
         if len(out) > MAX_PAGES:
             raise RenderError("Intervallo troppo lungo")
     return out
@@ -122,6 +123,19 @@ def sequence(ops: list[Op], count) -> list[Ref | None]:
             else:
                 new = [Ref(o.input_id, i) for i in parse_pages(o.pages, count(o.input_id))] * o.count
             seq[at:at] = new
+        elif o.op == "interleave":
+            # fronti e retri scansionati a parte: f1 r1 f2 r2 ... I retri vengono dal file scelto o dalla seconda metà
+            if o.input_id:
+                fronts, backs = seq, [Ref(o.input_id, i) for i in range(count(o.input_id))]
+            else:
+                if n % 2:
+                    raise RenderError("Per fondere fronti e retri serve un numero pari di pagine")
+                fronts, backs = seq[: n // 2], seq[n // 2 :]
+            if o.reverse:
+                backs = backs[::-1]
+            if len(fronts) != len(backs):
+                raise RenderError(f"Fronti e retri non coincidono: {len(fronts)} contro {len(backs)} pagine")
+            seq = [p for pair in zip(fronts, backs) for p in pair]
         elif o.op == "shuffle":
             try:
                 rule = [int(v) for v in o.rule.replace(",", " ").split()]

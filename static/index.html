@@ -95,6 +95,9 @@
       <details><summary>Inserisci da file / riordina</summary>
         <select id="insert_id"></select><input id="insert_pages" placeholder="pagine del file: tutte">
         <button data-op="insert">Inserisci in posizione</button>
+        <label class="inl"><input type="checkbox" id="revback"> retri al contrario</label>
+        <button data-op="interleave" title="Le prime pagine sono i fronti, le ultime i retri: le alterna">Fondi fronti/retri</button>
+        <button data-op="interleave" data-file title="I fronti sono questo PDF, i retri il file scelto sopra">Fondi con il file scelto</button>
         <input id="rule" placeholder="regola, es. 4 1 2 3"><button data-op="shuffle">Riordina</button>
       </details>
       <ol id="ops"></ol><button id="undo">Annulla ultima</button>
@@ -121,7 +124,8 @@
       <h2>Impose</h2>
     <form id="impose">
       <div class="pdfrow"><span>PDF</span><b id="pdfname"></b>
-        <label class="btn">Cambia<input type="file" id="up-impdf" accept=".pdf" hidden></label></div>
+        <label class="btn">Cambia<input type="file" id="up-impdf" accept=".pdf" hidden></label>
+        <button type="button" id="sampleopen" title="Crea un PDF di prova con pagine numerate">Prova</button></div>
       <select name="input_id" hidden></select>
       <div class="row multi"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
       <details open><summary>Layout</summary>
@@ -141,6 +145,7 @@
       <label data-modes="nup cut_stack step_repeat">Fronte/retro <input name="duplex" type="checkbox"></label>
       <label data-modes="perfect">Segnatura <input name="signature" type="number" step="4" value="16"></label>
       <label data-modes="saddle perfect">Creep<span class="u"></span> <input name="creep" type="number" step="0.05" value="0"></label>
+      <button type="button" id="creepopen" data-modes="saddle perfect">Assistente creep…</button>
       <label data-modes="tile">Sovrapposizione<span class="u"></span> <input name="overlap" type="number" step="any" value="10"></label>
       <label data-modes="tile">Margine foglio<span class="u"></span> <input name="margin" type="number" step="any" value="10"></label>
       </details>
@@ -278,6 +283,23 @@
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
+</dialog>
+<dialog id="sampledlg">
+  <h2>PDF di prova</h2>
+  <label>Pagine <input name="pages" type="number" min="1" max="500" value="8"></label>
+  <label>Larghezza<span class="u"></span> <input name="w" type="number" step="any" value="148"></label>
+  <label>Altezza<span class="u"></span> <input name="h" type="number" step="any" value="210"></label>
+  <p class="hint">Pagine con il numero in grande e una cornice sul rifilo, per capire subito cosa fanno le impostazioni.</p>
+  <div class="dlg-f"><button id="samplecancel">Annulla</button><button id="sampleok" class="primary">Crea</button></div>
+</dialog>
+<dialog id="creepdlg">
+  <h2>Assistente creep</h2>
+  <label>Grammatura (g/m²) <input name="gsm" type="number" step="any" value="115"></label>
+  <label>Volume della carta <input name="bulk" type="number" step="0.05" value="1.1"></label>
+  <label>Spessore di un foglio<span class="u"></span> <input name="thick" type="number" step="any"></label>
+  <p class="hint">Lo spessore si calcola da grammatura × volume; puoi anche scriverlo a mano. Le pagine dei fogli interni si avvicinano al dorso di uno spessore per foglio piegato.</p>
+  <p id="creepsum"></p>
+  <div class="dlg-f"><button id="creepcancel">Annulla</button><button id="creepok" class="primary">Applica</button></div>
 </dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>

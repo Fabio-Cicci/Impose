@@ -277,6 +277,44 @@ async def upload(request):
     return JSONResponse({"id": aid, "name": name, "meta": meta})
 
 
+def make_sample(path: Path, pages: int, w: float, h: float) -> dict:
+    """PDF di prova: numeri grandi, cornice sul rifilo e croce al centro, per vedere a colpo d'occhio cosa fa l'impose."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path), pagesize=(w * mm, h * mm))
+    for i in range(1, pages + 1):
+        hue = (i * 0.17) % 1
+        c.setFillColorRGB(0.82 + 0.15 * hue, 0.88 + 0.1 * (1 - hue), 0.95)
+        c.rect(0, 0, w * mm, h * mm, fill=1, stroke=0)
+        c.setStrokeColorRGB(0.1, 0.3, 0.6); c.setLineWidth(1.5)
+        c.rect(3 * mm, 3 * mm, (w - 6) * mm, (h - 6) * mm)
+        c.line(0, 0, w * mm, h * mm); c.line(0, h * mm, w * mm, 0)
+        c.setFillColorRGB(0.1, 0.2, 0.45)
+        c.setFont("Helvetica-Bold", min(w, h) * 0.5 * mm / (1 + 0.3 * (len(str(i)) - 1)))
+        c.drawCentredString(w * mm / 2, h * mm / 2 - min(w, h) * 0.18 * mm, str(i))
+        c.setFont("Helvetica", 9)
+        c.drawString(6 * mm, 6 * mm, f"{i} / {pages} · {w:g}×{h:g} mm")
+        c.showPage()
+    c.save()
+    return {"pages": engine.check_pdf(path), "fonts": [], "warnings": []}
+
+
+@private
+async def sample(request):
+    b = await body(request)
+    try:
+        pages, w, h = int(b.get("pages", 8)), float(b.get("w", 210)), float(b.get("h", 297))
+    except (TypeError, ValueError):
+        fail("Valori non validi")
+    if not (1 <= pages <= 500 and 20 <= w <= 1000 and 20 <= h <= 1000):
+        fail("Valori fuori limite (1-500 pagine, 20-1000 mm)")
+    path = storage.new_path(request.state.tenant, ".pdf")
+    meta = await run_in_threadpool(make_sample, path, pages, w, h)
+    name = f"Prova {pages} pag {w:g}x{h:g}.pdf"
+    aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
 @private
 async def font_upload(request):
     if request.state.role != "owner":
@@ -594,6 +632,7 @@ app = Starlette(
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
+        Route("/api/sample", sample, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),

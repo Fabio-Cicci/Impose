@@ -590,3 +590,21 @@ def test_terms_acceptance(tmp_path, monkeypatch):
     assert terms.digest() in terms.document(1)
     monkeypatch.setattr(terms, "digest", lambda: "testo-cambiato")
     assert terms.accepted() is False                          # nuovo testo: nuova accettazione
+
+
+def test_intervalli_estesi_e_fusione_fronti_retri():
+    assert parse_pages("2..ultima-1", 10) == list(range(1, 9))
+    assert parse_pages("ultima..1", 4) == [3, 2, 1, 0]
+    assert parse_pages("ultima-3-ultima-1", 10) == [6, 7, 8]
+    assert parse_pages("last-1,2", 6) == [4, 1]
+    with pytest.raises(Exception):
+        parse_pages("0", 5)
+    count = lambda d: 6 if d == "" else 3
+    ids = lambda ops: [(r.doc, r.index) if r else None for r in sequence([Op(**o) for o in ops], count)]
+    # fronti poi retri nello stesso file: 1 4 2 5 3 6; con retri al contrario: 1 6 2 5 3 4
+    assert ids([{"op": "interleave"}]) == [("", 0), ("", 3), ("", 1), ("", 4), ("", 2), ("", 5)]
+    assert ids([{"op": "interleave", "reverse": True}]) == [("", 0), ("", 5), ("", 1), ("", 4), ("", 2), ("", 3)]
+    assert ids([{"op": "delete", "pages": "4-6"}, {"op": "interleave", "input_id": "b", "reverse": True}]) == \
+        [("", 0), ("b", 2), ("", 1), ("b", 1), ("", 2), ("b", 0)]
+    with pytest.raises(Exception):
+        ids([{"op": "delete", "pages": "1"}, {"op": "interleave"}])  # numero dispari
