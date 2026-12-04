@@ -1,8 +1,8 @@
 import base64
 import json
 import os
+import io
 import secrets
-import subprocess
 import tempfile
 import threading
 import time
@@ -12,6 +12,7 @@ from collections import defaultdict
 from functools import wraps
 from pathlib import Path
 
+import pypdfium2 as pdfium
 from pikepdf import Pdf
 from pydantic import ValidationError
 from starlette.applications import Starlette
@@ -25,7 +26,11 @@ from . import auth, data, db, desktop_gate, engine, license_server, mailer, stor
 from .impose import Impose, Layout, impose
 from .pages import sequence
 
-raster_lock = threading.Semaphore(1)  # 1 CPU: una rasterizzazione alla volta
+raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
+
+
+class RasterError(Exception):
+    """Pagina non rasterizzabile (PDF illeggibile o pagina fuori intervallo)."""
 
 MAX_UPLOAD = int(os.environ.get("MAX_UPLOAD_MB", "100")) * 1024 * 1024
 SECURE_COOKIE = os.environ.get("SECURE_COOKIE", "1") == "1"
@@ -310,10 +315,26 @@ def rasterize(pdf: Path, page: int, dpi=150) -> bytes:
 
 
 def rasterize_range(pdf: Path, first: int, last: int, dpi: int) -> list[bytes]:
-    with raster_lock, tempfile.TemporaryDirectory() as td:
-        subprocess.run(["pdftoppm", "-cropbox", "-png", "-r", str(dpi), "-f", str(first), "-l", str(last),
-                        str(pdf), f"{td}/p"], check=True, timeout=60, capture_output=True)
-        return [p.read_bytes() for p in sorted(Path(td).glob("p-*.png"))]
+    """PNG delle pagine first..last (CropBox) con PDFium, incluso nel pacchetto: nessun programma esterno."""
+    with raster_lock:
+        try:
+            doc = pdfium.PdfDocument(str(pdf))
+        except pdfium.PdfiumError as e:
+            raise RasterError(str(e)) from e
+        try:
+            if not 1 <= first <= len(doc):
+                raise RasterError("Pagina fuori intervallo")
+            out = []
+            for i in range(first - 1, min(last, len(doc))):
+                page = doc[i]
+                img = page.render(scale=dpi / 72, may_draw_forms=True).to_pil()
+                page.close()
+                buf = io.BytesIO()
+                img.save(buf, "PNG", compress_level=1)  # velocità prima della dimensione: resta in locale
+                out.append(buf.getvalue())
+            return out
+        finally:
+            doc.close()
 
 
 def page_number(value) -> int:
@@ -328,7 +349,7 @@ async def page_png(request):
     a = asset(request.state.tenant, request.path_params["id"], "pdf", "output")
     try:
         png = await run_in_threadpool(rasterize, Path(a["path"]), page_number(request.path_params["page"]))
-    except (subprocess.SubprocessError, OSError):
+    except RasterError:
         fail("Anteprima non disponibile")
     return Response(png, media_type="image/png")
 
@@ -369,7 +390,7 @@ async def preview(request):
         return Response(await run_in_threadpool(run), media_type="image/png")
     except ValueError as e:
         fail(str(e))
-    except subprocess.SubprocessError:
+    except RasterError:
         fail("Anteprima non disponibile")
 
 
@@ -416,7 +437,7 @@ async def guarded(fn):
         return await run_in_threadpool(fn)
     except ValueError as e:
         fail(str(e))
-    except subprocess.SubprocessError:
+    except RasterError:
         fail("Anteprima non disponibile")
 
 

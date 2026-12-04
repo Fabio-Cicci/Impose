@@ -263,7 +263,7 @@ function props() {
   const row = (label, node) => h("label", {}, label, node);
   const input = (label, obj, key, type = "text") => {
     const i = h("input", { type, step: "any" });
-    if (type === "checkbox") i.checked = obj[key]; else i.value = obj[key];
+    if (type === "checkbox") i.checked = obj[key]; else i.value = obj[key] ?? ""; // campi facoltativi (es. tinta piatta): vuoti, non "undefined"
     i.onchange = () => {
       obj[key] = type === "checkbox" ? i.checked : type === "number" ? Number(i.value) : i.value;
       draw();

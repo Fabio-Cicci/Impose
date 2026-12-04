@@ -58,7 +58,8 @@ def start_backend() -> tuple[int, str]:
     from .main import app
 
     threading.Thread(target=uvicorn.run, kwargs={"app": app, "host": "127.0.0.1", "port": port,
-                                                 "log_level": "warning"}, daemon=True).start()
+                                                 "log_level": "warning", "log_config": None},  # errori in vdp.log
+                     daemon=True).start()
     threading.Thread(target=worker.main, daemon=True).start()
     _wait(port)
     threading.Thread(target=dl.refresh, daemon=True).start()  # rinnovo del token, se c'è rete
@@ -86,6 +87,15 @@ def selftest() -> None:
     for path in ("/static/app.js", f"/desk/enter?t={token}", "/", "/api/desktop/license"):
         with web.open(base + path, timeout=10) as r:
             assert r.status == 200, (path, r.status)
+    # motori nel pacchetto: un PDF generato, letto da pikepdf e rasterizzato da PDFium
+    from reportlab.pdfgen import canvas
+
+    from .main import rasterize
+    pdf = dl.data_dir() / "selftest.pdf"
+    c = canvas.Canvas(str(pdf))
+    c.drawString(72, 720, "VDP Studio")
+    c.save()
+    assert rasterize(pdf, 1, 36).startswith(b"\x89PNG")
     print("selftest OK", base)
 
 

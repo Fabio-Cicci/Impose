@@ -6,6 +6,7 @@ pikepdf==10.16.0
 reportlab==5.0.1
 openpyxl==3.1.5
 pillow==13.0.0
+pypdfium2==5.15.2
 psycopg[binary]>=3.2,<4
 fonttools==4.69.1
 cryptography==50.0.1
