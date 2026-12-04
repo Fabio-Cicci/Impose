@@ -124,7 +124,7 @@ $("#licform").onsubmit = async e => {
 async function showTerms(mustAccept) {
   const box = $("#terms"), text = $("#terms-text");
   if (!text.childElementCount) text.innerHTML = await (await fetch("/static/termini.html")).text(); // file nostro
-  const boxes = ["#terms-ok", "#terms-pro", "#terms-specific"].map(id => $(id));
+  const boxes = ["#terms-ok", "#terms-risk", "#terms-specific"].map(id => $(id));
   for (const b of boxes) { b.checked = false; b.disabled = true; }
   $("#terms-accept").disabled = true;
   for (const id of ["#terms-accept-box", "#terms-hint", "#terms-decline", "#terms-accept"]) $(id).hidden = !mustAccept;
@@ -150,7 +150,7 @@ async function showTerms(mustAccept) {
     $("#terms-close").onclick = () => { box.hidden = true; resolve(); };
     $("#terms-accept").onclick = async () => {
       const { version } = await (await fetch("/api/desktop/terms")).json();
-      await api("desktop/terms", { version, professional: $("#terms-pro").checked, specific: $("#terms-specific").checked });
+      await api("desktop/terms", { version, risk: $("#terms-risk").checked, specific: $("#terms-specific").checked });
       box.hidden = true; resolve();
     };
     $("#terms-decline").onclick = () => {

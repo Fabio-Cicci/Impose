@@ -582,7 +582,7 @@ def test_terms_acceptance(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         terms.accept(terms.TERMS_VERSION, False, True)       # manca l'approvazione artt. 1341-1342
     with pytest.raises(ValueError):
-        terms.accept(terms.TERMS_VERSION, True, False)       # manca la dichiarazione di uso professionale
+        terms.accept(terms.TERMS_VERSION, True, False)       # manca l'assunzione del rischio
     terms.accept(terms.TERMS_VERSION, True, True)
     assert terms.accepted() is True
     d = tmp_path

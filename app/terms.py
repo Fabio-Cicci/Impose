@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import desktop_license as dl
 
-TERMS_VERSION = 2
+TERMS_VERSION = 3
 TEXT = Path(__file__).resolve().parent.parent / "static" / "termini.html"
 
 
@@ -30,7 +30,7 @@ def accepted() -> bool:
     except (OSError, ValueError):
         return False
     return (t.get("version") == TERMS_VERSION and t.get("sha256") == digest()
-            and t.get("specific") is True and t.get("professional") is True)
+            and t.get("specific") is True and t.get("risk") is True)
 
 
 def document(accepted_at: int | None = None) -> str:
@@ -50,16 +50,16 @@ def accepted_at() -> int | None:
         return None
 
 
-def accept(version: int, specific: bool, professional: bool) -> None:
-    """Accettazione, dichiarazione di uso professionale e approvazione specifica (artt. 1341-1342 c.c.)."""
+def accept(version: int, specific: bool, risk: bool) -> None:
+    """Accettazione, assunzione del rischio d'uso e approvazione specifica (artt. 1341-1342 c.c.)."""
     if version != TERMS_VERSION:
         raise ValueError("Le condizioni sono cambiate: rileggile prima di accettare")
-    if professional is not True:
-        raise ValueError("Il software è riservato a imprese e professionisti")
+    if risk is not True:
+        raise ValueError("Serve la dichiarazione di uso a proprio rischio")
     if specific is not True:
         raise ValueError("Serve anche l'approvazione specifica delle clausole indicate")
     now = int(time.time())
-    rec = {"version": TERMS_VERSION, "sha256": digest(), "specific": True, "professional": True,
+    rec = {"version": TERMS_VERSION, "sha256": digest(), "specific": True, "risk": True,
            "accepted_at": now, "platform": platform.platform()}
     d = _file().parent
     d.mkdir(parents=True, exist_ok=True)

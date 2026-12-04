@@ -45,9 +45,9 @@ s, body = call("GET", "/api/me")
 assert s == 200 and json.loads(body)["role"] == "owner", body              # SQLite + cliente creato
 assert json.loads(call("GET", "/api/desktop/terms")[1])["accepted"] is False  # condizioni d'uso
 assert call("POST", "/api/jobs", {"input_id": "x"})[0] == 403              # niente scritture prima di accettarle
-assert call("POST", "/api/desktop/terms", {"version": 2, "specific": False, "professional": True})[0] == 400
-assert call("POST", "/api/desktop/terms", {"version": 2, "specific": True, "professional": False})[0] == 400
-assert call("POST", "/api/desktop/terms", {"version": 2, "specific": True, "professional": True})[0] == 200
+assert call("POST", "/api/desktop/terms", {"version": 3, "specific": False, "risk": True})[0] == 400
+assert call("POST", "/api/desktop/terms", {"version": 3, "specific": True, "risk": False})[0] == 400
+assert call("POST", "/api/desktop/terms", {"version": 3, "specific": True, "risk": True})[0] == 200
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
 assert s != 402, (s, body)                                                 # in prova si scrive
 import pathlib, tempfile                                                    # Chiudi: file del lavoro cancellati
