@@ -305,14 +305,41 @@ def test_upload_font_validation(tmp_path, monkeypatch):
     from pathlib import Path
 
     monkeypatch.setattr(engine, "UPLOAD_DIR", tmp_path / "up")
-    monkeypatch.setattr(engine, "FONT_DIRS", [Path(engine.OFL_DIR), tmp_path / "up"])
+    monkeypatch.setattr(engine, "FONT_DIRS", [tmp_path / "up"])
     ttf = (Path(engine.OFL_DIR) / "SourceSansPro-Regular.ttf").read_bytes()
     with pytest.raises(engine.RenderError):
         engine.upload_font(b"non e' un font", "x.ttf")
-    assert engine.upload_font(ttf, "Mio Font!.ttf") == "MioFont"
+    assert engine.upload_font(ttf, "Mio Font!.ttf") == "SourceSansPro-Regular"   # nome PostScript, come nei menu
     assert (tmp_path / "up" / "MioFont.ttf").exists()
+    assert "SourceSansPro-Regular" in engine.font_names()
     with pytest.raises(engine.RenderError):   # duplicato
-        engine.upload_font(ttf, "MioFont.ttf")
+        engine.upload_font(ttf, "Altro.ttf")
+
+
+def test_system_fonts_ttc_and_exclusions(tmp_path, monkeypatch):
+    """Font del computer: collezioni .ttc (una voce per faccia), esclusi CFF e font non incorporabili."""
+    from pathlib import Path
+
+    from fontTools.ttLib import TTCollection, TTFont
+
+    sysdir = tmp_path / "Library" / "Fonts"
+    sysdir.mkdir(parents=True)
+    ofl = Path(engine.OFL_DIR)
+    coll = TTCollection()
+    coll.fonts = [TTFont(ofl / "Arimo-Regular.ttf"), TTFont(ofl / "Tinos-Bold.ttf")]
+    coll.save(sysdir / "Famiglia.ttc")
+    locked = TTFont(ofl / "Cousine-Regular.ttf")
+    locked["OS/2"].fsType = 0x0002                       # licenza: solo anteprima
+    locked["name"].setName("Bloccato-Regular", 6, 3, 1, 0x409)
+    locked.save(sysdir / "Bloccato.ttf")
+    (sysdir / "Finto.otf").write_bytes(b"OTTO non valido")
+    monkeypatch.setattr(engine, "FONT_DIRS", [sysdir])
+
+    names = engine.font_names()
+    assert names == ["Arimo-Regular", "Tinos-Bold"], names
+    assert engine.fonts()["Tinos-Bold"].index == 1
+    assert engine._font("Tinos-Bold") == "Tinos-Bold"     # ReportLab registra la seconda faccia della collezione
+    assert engine.fonts()["Famiglia"].index == 0          # alias per nome di file
 
 
 def test_license_tokens_and_seats():

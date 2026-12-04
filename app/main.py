@@ -194,7 +194,7 @@ async def me(request):
                  "AND created_at>=date_trunc('month',now())")[0]["n"]
         space = q("SELECT coalesce(sum(bytes),0) AS n FROM assets")[0]["n"]
     return JSONResponse({"role": request.state.role, **plan, "used_pages": int(used),
-                         "used_storage": int(space), "fonts": sorted(engine.fonts()),
+                         "used_storage": int(space), "fonts": engine.font_names(),
                          "barcodes": list(engine.BARCODES)})
 
 
@@ -292,7 +292,7 @@ async def font_upload(request):
         name = await run_in_threadpool(engine.upload_font, raw, Path(f.filename).name)
     except engine.RenderError as e:
         fail(str(e))
-    return JSONResponse({"font": name, "fonts": sorted(engine.fonts())})
+    return JSONResponse({"font": name, "fonts": engine.font_names()})
 
 
 def asset(tenant, aid, *kinds) -> dict:

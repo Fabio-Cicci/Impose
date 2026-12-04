@@ -65,6 +65,7 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 - Prova offline: 10 giorni dal primo avvio senza collegarsi al server (`VDP_TRIAL_DAYS`, 0 = nessuna prova). Un orologio riportato indietro chiude la prova. Limite: cancellando la cartella dati (database compreso) la prova riparte.
 - Accesso automatico (versione di prova): niente credenziali, si entra con un titolare locale e una password casuale mai mostrata. `VDP_AUTO_LOGIN=0` riattiva la schermata di accesso per la versione definitiva.
 - Desktop: un solo lavoro in memoria. **Salva** chiede dove salvare il PDF generato (dialogo nativo, `window.pywebview.api.save_pdf`); **Chiudi** e **Nuovo lavoro** cancellano i file del lavoro aperto, come ogni avvio. Niente modelli né sequenze salvati.
+- Font: oltre a quelli del progetto (`fonts-ofl/`, incluso il predefinito DejaVuSans) si usano i font installati sul computer o sul server (macOS: `/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts`; Windows: cartelle Fonts di sistema e dell'utente; Linux: `/usr/share/fonts`). Solo TrueType incorporabili (`.ttf`, `.ttc`): esclusi CFF/`.otf` e font con licenza "solo anteprima". `FONT_DIRS` (separatore `os.pathsep`) sostituisce l'elenco.
 - Senza licenza attiva l'app è in sola lettura: i comandi di scrittura sono disattivati e il server risponde 402.
 - Token firmato valido 60 giorni dall'ultimo rinnovo online; oltre, il client passa in sola lettura.
 - Limiti noti: un token già emesso resta valido fino alla sua scadenza anche se la licenza viene revocata; l'area `/licenze` non ha limite di tentativi per IP (la chiave ha circa 79 bit di entropia, ma da aggiungere un rate limit prima della produzione).
@@ -81,6 +82,6 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 Copyright (c) 2026 Fabio Cicci. **Tutti i diritti riservati.** Il codice è pubblico solo per consultazione:
 copia, modifica, distribuzione e uso richiedono l'autorizzazione scritta del titolare. Testo completo in [LICENSE](LICENSE).
 
-Componenti di terze parti, ciascuno con la propria licenza: font in `fonts-ofl/` (SIL OFL 1.1), ReportLab (BSD),
+Componenti di terze parti, ciascuno con la propria licenza: font in `fonts-ofl/` (SIL OFL 1.1; DejaVu: licenza Bitstream Vera), ReportLab (BSD),
 pikepdf (MPL 2.0), qpdf e OpenSSL (Apache 2.0), PDFium/pypdfium2 (BSD/Apache 2.0), Starlette e Uvicorn (BSD),
 pywebview (BSD), PyInstaller (GPL con eccezione per i programmi compilati).

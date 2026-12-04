@@ -128,6 +128,10 @@ def selftest() -> None:
     c.drawString(72, 720, "VDP Studio")
     c.save()
     assert rasterize(pdf, 1, 36).startswith(b"\x89PNG")
+    # font: quello predefinito è nel pacchetto; quelli del computer si leggono dalle cartelle di sistema
+    from . import engine
+    assert engine._font("DejaVuSans") == "DejaVuSans"
+    print("font disponibili:", len(engine.font_names()))
     print("selftest OK", base)
 
 

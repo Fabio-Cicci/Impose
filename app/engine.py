@@ -2,12 +2,15 @@
 import io
 import os
 import re
+import sys
 import tempfile
 import zipfile
+from functools import lru_cache
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
+from fontTools.ttLib import TTCollection
 from fontTools.ttLib import TTFont as SfntFont
 from pikepdf import Array, Dictionary, Name, Pdf, PasswordError
 from PIL import Image
@@ -25,11 +28,27 @@ from . import fontsub
 MM = 72 / 25.4
 STATE_DEFAULTS["fontName"] = "DejaVuSans"  # il default Times-Roman non verrebbe incorporato
 CHUNK = 500
-# font di sistema, poi quelli del progetto (Adobe Source, licenza SIL OFL)
+# font del progetto (licenze libere, testi in fonts-ofl/licenses): sempre presenti, anche nell'app desktop
 OFL_DIR = Path(__file__).resolve().parent.parent / "fonts-ofl"
 # font caricati dall'utente (solo TrueType, vedi upload_font)
 UPLOAD_DIR = Path(os.environ.get("FONT_UPLOAD_DIR", "/data/fonts"))
-FONT_DIRS = [Path(p) for p in os.environ.get("FONT_DIRS", f"/usr/share/fonts:{OFL_DIR}").split(":")] + [UPLOAD_DIR]
+
+
+def system_font_dirs() -> list[Path]:
+    """Cartelle dei font installati sul computer (app desktop) o sul server."""
+    home = Path.home()
+    if sys.platform == "darwin":
+        return [Path("/System/Library/Fonts"), Path("/Library/Fonts"), home / "Library/Fonts"]
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA", home / "AppData/Local"))
+        return [Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts", local / "Microsoft/Windows/Fonts"]
+    return [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), home / ".local/share/fonts"]
+
+
+# a parità di nome vince la prima cartella: progetto, poi sistema, poi caricati. FONT_DIRS usa os.pathsep
+_env_dirs = os.environ.get("FONT_DIRS")
+FONT_DIRS = ([Path(p) for p in _env_dirs.split(os.pathsep)] if _env_dirs else [OFL_DIR, *system_font_dirs()]) \
+    + [UPLOAD_DIR]
 BARCODES = {
     "code128": "Code128", "gs1-128": "Code128", "code39": "Standard39", "ean13": "EAN13",
     "ean8": "EAN8", "upca": "UPCA", "itf": "I2of5", "qr": "QR",
@@ -90,9 +109,73 @@ class Spec(BaseModel):
     elements: list[Element] = Field(max_length=200)
 
 
-def fonts() -> dict[str, Path]:
-    """Solo TTF: sono gli unici incorporati in modo affidabile."""
-    return {p.stem: p for d in FONT_DIRS for p in sorted(d.rglob("*.ttf"))}
+class FontRef(NamedTuple):
+    path: Path
+    index: int  # faccia dentro una collezione .ttc; 0 per i .ttf
+
+
+FONT_EXT = {".ttf", ".ttc"}
+
+
+def _faces(path: Path) -> list[tuple[str, int]]:
+    """Facce incorporabili di un file: TrueType (glyf), cmap Unicode, licenza che consente l'incorporamento.
+    Esclusi i CFF/.otf (ReportLab non li incorpora) e i font a colori o bitmap."""
+    try:
+        faces = TTCollection(path, lazy=True).fonts if path.suffix.lower() == ".ttc" else [SfntFont(path, lazy=True)]
+    except Exception:  # file danneggiati o formati non gestiti: si ignorano
+        return []
+    out = []
+    try:
+        for i, f in enumerate(faces):
+            if "glyf" not in f or "OS/2" not in f or f["OS/2"].fsType & FSTYPE_RESTRICTED:
+                continue
+            if not any(t.isUnicode() for t in f["cmap"].tables):
+                continue
+            name = re.sub(r"[^A-Za-z0-9_.+-]", "", f["name"].getDebugName(6) or "") or path.stem
+            out.append((name, i))
+    except Exception:
+        return []
+    finally:
+        for f in faces:
+            f.close()
+    return out
+
+
+def _dirs_signature() -> tuple:
+    """Cambia quando si aggiunge o toglie un font: l'indice si ricostruisce."""
+    sig = []
+    for d in FONT_DIRS:
+        if d.is_dir():
+            sig.extend((str(x), x.stat().st_mtime_ns) for x in [d, *(y for y in d.rglob("*") if y.is_dir())])
+    return tuple(sig)
+
+
+@lru_cache(maxsize=2)
+def _index(signature: tuple) -> tuple[dict[str, FontRef], dict[str, FontRef]]:
+    """(facce per nome PostScript, alias per nome di file usati dai modelli esistenti)."""
+    faces: dict[str, FontRef] = {}
+    aliases: dict[str, FontRef] = {}
+    for d in FONT_DIRS:
+        if not d.is_dir():
+            continue
+        for p in sorted(d.rglob("*")):
+            if p.suffix.lower() in FONT_EXT and p.is_file():
+                for name, i in _faces(p):
+                    faces.setdefault(name, FontRef(p, i))
+                    if i == 0:
+                        aliases.setdefault(p.stem, FontRef(p, 0))
+    return faces, aliases
+
+
+def fonts() -> dict[str, FontRef]:
+    """Font utilizzabili (progetto, computer, caricati), per nome PostScript o nome del file."""
+    faces, aliases = _index(_dirs_signature())
+    return {**aliases, **faces}
+
+
+def font_names() -> list[str]:
+    """Nomi da mostrare nei menu: uno per faccia."""
+    return sorted(_index(_dirs_signature())[0], key=str.lower)
 
 
 FONT_MAX = 20 << 20
@@ -112,13 +195,15 @@ def upload_font(raw: bytes, filename: str) -> str:
     if sfnt["OS/2"].fsType & FSTYPE_RESTRICTED:
         raise RenderError("La licenza del font non ne consente l'incorporamento")
     stem = re.sub(r"[^A-Za-z0-9_-]", "", Path(filename).stem)[:60] or "Font"
-    if stem in fonts():
-        raise RenderError(f"Esiste già un font chiamato {stem}")
+    # nei menu compare il nome PostScript: è quello che non deve esistere già (file o computer)
+    name = re.sub(r"[^A-Za-z0-9_.+-]", "", sfnt["name"].getDebugName(6) or "") or stem
+    if name in fonts() or stem in fonts():
+        raise RenderError(f"Esiste già un font chiamato {name if name in fonts() else stem}")
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     tmp = UPLOAD_DIR / f".{stem}.part"
     tmp.write_bytes(raw)
     tmp.replace(UPLOAD_DIR / f"{stem}.ttf")
-    return stem
+    return name
 
 
 def _ink(style: Style):
@@ -128,10 +213,13 @@ def _ink(style: Style):
 
 def _font(name: str) -> str:
     if name not in pdfmetrics.getRegisteredFontNames():
-        path = fonts().get(name)
-        if not path:
+        ref = fonts().get(name)
+        if not ref:
             raise RenderError(f"Font non disponibile: {name}")
-        pdfmetrics.registerFont(TTFont(name, str(path)))
+        try:
+            pdfmetrics.registerFont(TTFont(name, str(ref.path), subfontIndex=ref.index))
+        except Exception as e:  # tabelle che ReportLab non sa leggere
+            raise RenderError(f"Font non utilizzabile: {name}") from e
     return name
 
 
