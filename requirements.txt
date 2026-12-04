@@ -6,7 +6,10 @@ pikepdf==10.16.0
 reportlab==5.0.1
 openpyxl==3.1.5
 pillow==13.0.0
-pypdfium2==5.15.2
+# PDFium: dalla 5.10 le build macOS richiedono macOS 12-13; l'app desktop parte da 10.15 (Intel) e 11 (Apple Silicon)
+pypdfium2==4.30.0; sys_platform == "darwin" and platform_machine == "x86_64"
+pypdfium2==5.9.0; sys_platform == "darwin" and platform_machine == "arm64"
+pypdfium2==5.15.2; sys_platform != "darwin"
 psycopg[binary]>=3.2,<4
 fonttools==4.69.1
 cryptography==50.0.1
