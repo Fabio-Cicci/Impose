@@ -37,6 +37,7 @@ class Stamp(BaseModel):
     pad: int = Field(0, ge=0, le=20)  # numerazione Bates
     cmyk: tuple[float, float, float, float] = (0, 0, 0, 100)
     font: str = "DejaVuSans"
+    rotate: Literal[0, 90, 180, 270] = 0  # gradi antiorari attorno al punto (x, y)
 
 
 class Mask(BaseModel):
@@ -68,6 +69,7 @@ class Content(BaseModel):
     shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso l'alto
     resize_w: float = Field(0, ge=0, le=2000)  # 0 = formato originale
     resize_h: float = Field(0, ge=0, le=2000)
+    resize_mode: Literal["fit", "fill", "center"] = "fit"  # adatta (scala), riempi (scala e taglia), centra (scala 1)
     stamps: list[Stamp] = Field([], max_length=10)
     masks: list[Mask] = Field([], max_length=20)
     overlays: list[Overlay] = Field([], max_length=5)
@@ -298,7 +300,11 @@ class Builder:
                 c.setFont(_font(s.font), s.size)
                 c.setFillColor(CMYKColor(*(v / 100 for v in s.cmyk)))
                 draw = {"left": c.drawString, "center": c.drawCentredString, "right": c.drawRightString}[s.align]
-                draw(s.x * MM, h - s.y * MM - s.size, text)
+                c.saveState()
+                c.translate(s.x * MM, h - s.y * MM)  # angolo alto sinistro del testo
+                c.rotate(s.rotate)
+                draw(0, -s.size, text)
+                c.restoreState()
             c.showPage()
         c.save()
         buf.seek(0)
@@ -319,7 +325,9 @@ class Builder:
             form, m, ow, oh, media = self._oriented(ref)
             tl, tr, tt, tb = (v * MM for v in (o.trim_left, o.trim_right, o.trim_top, o.trim_bottom))
             cw, ch = ow - tl - tr, oh - tt - tb  # formato dopo il rifilo
-            k = min(w / cw, h / ch) if o.resize_w and o.resize_h else 1
+            k = 1
+            if o.resize_w and o.resize_h and o.resize_mode != "center":
+                k = (max if o.resize_mode == "fill" else min)(w / cw, h / ch)
             dx = (w - cw * k) / 2 + o.shift_x * MM
             dy = (h - ch * k) / 2 + o.shift_y * MM
             ex, ey = dx - tl * k, dy - tb * k

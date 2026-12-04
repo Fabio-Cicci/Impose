@@ -608,3 +608,36 @@ def test_intervalli_estesi_e_fusione_fronti_retri():
         [("", 0), ("b", 2), ("", 1), ("b", 1), ("", 2), ("b", 0)]
     with pytest.raises(Exception):
         ids([{"op": "delete", "pages": "1"}, {"op": "interleave"}])  # numero dispari
+
+
+def test_annulla_booklet_e_divisione(tmp_path):
+    import numpy as np
+    import pypdfium2 as pdfium
+    from app import pagetools
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+
+    src = tmp_path / "libro.pdf"
+    c = canvas.Canvas(str(src), pagesize=(148 * mm, 210 * mm))
+    for i in range(1, 17):
+        c.setFont("Helvetica-Bold", 30 + 3 * i); c.drawCentredString(74 * mm, 100 * mm, f"P{i}" * (1 + i % 3))
+        c.setFont("Helvetica", 10); c.drawCentredString(74 * mm, 8 * mm, str(i)); c.showPage()
+    c.save()
+    render = lambda path, i: np.asarray(pdfium.PdfDocument(str(path))[i].render(scale=0.5).to_pil().convert("L"), dtype=float)
+    for mode, sig in (("saddle", 0), ("perfect", 8)):
+        imposed, back = tmp_path / f"{mode}.pdf", tmp_path / f"{mode}-singole.pdf"
+        impose(src, imposed, Impose(mode=mode, signature=sig or 16, sheet_w=296, sheet_h=210, marks=False))
+        found = pagetools.detect_booklet(imposed)
+        assert (found["kind"], found["signature"], found["confidence"]) == (mode, sig, "alta")
+        assert pagetools.undo_booklet(imposed, back, found["kind"], found["signature"]) == 16
+        assert all(np.abs(render(src, i) - render(back, i)).mean() < 1 for i in range(16))  # ordine e contenuto identici
+    assert pagetools.detect_booklet(src)["spreads"] is False
+    assert pagetools.split_parts(16, every=5) == [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9], [10, 11, 12, 13, 14], [15]]
+    assert pagetools.split_parts(16, ranges="1-8, 9-ultima") == [list(range(8)), list(range(8, 16))]
+    with pytest.raises(Exception):
+        pagetools.split_parts(16)
+    parts = [tmp_path / "a.pdf", tmp_path / "b.pdf"]
+    pagetools.write_parts(src, [[0, 1], [15]], parts)
+    assert [len(Pdf.open(p).pages) for p in parts] == [2, 1]
+    info = pagetools.pages_info(imposed)
+    assert info["mixed"] is False and info["rows"][0]["w"] == 296.0 and info["total"] == 8

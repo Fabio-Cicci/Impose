@@ -26,7 +26,8 @@ AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
                "/api/preview", "/api/impose/preview", "/api/impose/thumbs",
-               "/api/desktop/close", "/api/desktop/prefs"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
+               "/api/desktop/close", "/api/desktop/prefs",
+               "/api/pages/info", "/api/booklet/detect"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
 
 
 def _token() -> str:

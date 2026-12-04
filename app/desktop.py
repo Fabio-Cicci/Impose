@@ -118,6 +118,35 @@ class DeskApi:
             return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
         return {"saved": str(dest)}
 
+    def save_split(self, asset_ids: list) -> dict:
+        """Chiede una cartella e vi salva una parte per file."""
+        from . import db
+        try:
+            ids = [str(uuid.UUID(str(a))) for a in asset_ids][:500]
+        except ValueError:
+            return {"error": "Identificativo non valido"}
+        folder = _dialog("FOLDER")
+        if not folder:
+            return {"cancelled": True}
+        done = 0
+        try:
+            with db.tx("WORKER") as q:
+                for aid in ids:
+                    r = q("SELECT name, path FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
+                    if not r:
+                        continue
+                    dest = folder / Path(r[0]["name"]).name
+                    n = 1
+                    while dest.exists():  # mai sovrascrivere
+                        n += 1
+                        dest = folder / f"{Path(r[0]['name']).stem} ({n}).pdf"
+                    shutil.copyfile(r[0]["path"], dest)
+                    done += 1
+        except OSError as e:
+            logging.exception("salvataggio delle parti fallito")
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        return {"saved": str(folder), "count": done}
+
     def save_project(self, manifest: dict, name: str = "Lavoro") -> dict:
         """Salva il lavoro (.vdp: ZIP con impostazioni e file) dove sceglie l'utente."""
         from . import project

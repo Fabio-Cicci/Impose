@@ -22,7 +22,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, data, db, desktop_gate, engine, license_server, mailer, storage
+from . import auth, data, db, desktop_gate, engine, license_server, mailer, pagetools, storage
 from .impose import Impose, Layout, impose
 from .pages import sequence
 
@@ -313,6 +313,80 @@ async def sample(request):
     name = f"Prova {pages} pag {w:g}x{h:g}.pdf"
     aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
     return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+def _src(request, b) -> dict:
+    return asset(request.state.tenant, b.get("input_id"), "pdf", "output")
+
+
+@private
+async def pages_info(request):
+    b = await body(request)
+    return JSONResponse(await guarded(lambda: pagetools.pages_info(Path(_src(request, b)["path"]))))
+
+
+@private
+async def booklet_detect(request):
+    b = await body(request)
+    return JSONResponse(await guarded(lambda: pagetools.detect_booklet(Path(_src(request, b)["path"]))))
+
+
+@private
+async def booklet_undo(request):
+    b = await body(request)
+    src = _src(request, b)
+    try:
+        sig, margin = int(b.get("signature") or 0), float(b.get("margin") or 0)
+    except (TypeError, ValueError):
+        fail("Valori non validi")
+    if not 0 <= margin <= 50:
+        fail("Margine fuori limite (0-50 mm)")
+    path = storage.new_path(request.state.tenant, ".pdf")
+
+    def run():
+        try:
+            pagetools.undo_booklet(Path(src["path"]), path, str(b.get("kind")), sig, margin)
+            return inspect("pdf", path, "")
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+    meta = await guarded(run)
+    name = f"{Path(src['name']).stem} (pagine singole).pdf"
+    aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def split(request):
+    b = await body(request)
+    src = _src(request, b)
+    try:
+        every = int(b.get("every") or 0)
+    except (TypeError, ValueError):
+        fail("Valori non validi")
+    stem = Path(src["name"]).stem
+
+    def run():
+        with Pdf.open(src["path"]) as pdf:
+            total = len(pdf.pages)
+        parts = pagetools.split_parts(total, every, str(b.get("ranges") or "")[:2000])
+        dsts = [storage.new_path(request.state.tenant, ".pdf") for _ in parts]
+        try:
+            pagetools.write_parts(Path(src["path"]), parts, dsts)
+        except Exception:
+            for d in dsts:
+                d.unlink(missing_ok=True)
+            raise
+        return parts, dsts
+
+    parts, dsts = await guarded(run)
+    out = []
+    for k, (idx, dst) in enumerate(zip(parts, dsts), 1):
+        name = f"{stem}-parte-{k}.pdf"
+        aid = storage.register("API", request.state.tenant, "output", dst, name, {"pages": [], "count": len(idx)})
+        out.append({"id": aid, "name": name, "pages": len(idx)})
+    return JSONResponse({"parts": out})
 
 
 @private
@@ -633,6 +707,10 @@ app = Starlette(
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
         Route("/api/sample", sample, methods=["POST"]),
+        Route("/api/pages/info", pages_info, methods=["POST"]),
+        Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
+        Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
+        Route("/api/split", split, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),

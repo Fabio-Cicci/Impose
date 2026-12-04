@@ -92,6 +92,13 @@
         <label>Posizione <input id="at" type="number" value="1" min="1"></label>
         <label>Quantità <input id="count" type="number" value="1" min="1"></label>
       </div>
+      <details><summary>Strumenti sul file</summary>
+        <button id="monopen" title="Dimensioni, rifilo, abbondanza e rotazione di ogni pagina">Monitor pagine…</button>
+        <button id="sizeopen" title="Porta tutte le pagine allo stesso formato">Dimensioni pagine…</button>
+        <button id="bookopen" title="Da un file già imposto torna alle pagine singole">Annulla booklet…</button>
+        <button id="splitopen" title="Divide il PDF in più file">Dividi in file…</button>
+        <button id="joinopen" title="Affianca le pagine a due a due su un'unica pagina">Unisci 2 pagine…</button>
+      </details>
       <details><summary>Inserisci da file / riordina</summary>
         <select id="insert_id"></select><input id="insert_pages" placeholder="pagine del file: tutte">
         <button data-op="insert">Inserisci in posizione</button>
@@ -170,6 +177,7 @@
       <label>Sposta Y (+ su)<span class="u"></span> <input name="shift_y" type="number" step="0.5" value="0"></label>
       <label>Nuova L (0=no)<span class="u"></span> <input name="resize_w" type="number" step="0.5" value="0"></label>
       <label>Nuova H (0=no)<span class="u"></span> <input name="resize_h" type="number" step="0.5" value="0"></label>
+      <label>Metodo di ridimensionamento <select name="resize_mode"><option value="fit">Adatta</option><option value="fill">Riempi</option><option value="center">Centra</option></select></label>
       </details>
       <details><summary>Testo e numeri (Bates)</summary>
       <label>Testo <input name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
@@ -180,6 +188,7 @@
       <label>Font <select name="stamp_font"></select></label>
       <label>&lt;&lt;numero&gt;&gt; da <input name="stamp_start" type="number" step="1" value="1"></label>
       <label>Cifre <input name="stamp_pad" type="number" step="1" value="6"></label>
+      <label>Rotazione <select name="stamp_rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
       <label>Allineamento <select name="stamp_align"><option value="left">Sinistra</option><option value="center">Centro</option><option value="right">Destra</option></select></label>
       </details>
       <details><summary>Mascheratura (nastro bianco)</summary>
@@ -300,6 +309,45 @@
   <p class="hint">Lo spessore si calcola da grammatura × volume; puoi anche scriverlo a mano. Le pagine dei fogli interni si avvicinano al dorso di uno spessore per foglio piegato.</p>
   <p id="creepsum"></p>
   <div class="dlg-f"><button id="creepcancel">Annulla</button><button id="creepok" class="primary">Applica</button></div>
+</dialog>
+<dialog id="mondlg" class="wide">
+  <h2>Monitor pagine</h2>
+  <p id="monsum"></p>
+  <div id="montable"></div>
+  <div class="dlg-f"><button id="monclose" class="primary">Chiudi</button></div>
+</dialog>
+<dialog id="sizedlg">
+  <h2>Dimensioni pagine</h2>
+  <label>Formato <select name="size"></select></label>
+  <label data-custom>Larghezza<span class="u"></span> <input name="sw" type="number" step="any" value="210"></label>
+  <label data-custom>Altezza<span class="u"></span> <input name="sh" type="number" step="any" value="297"></label>
+  <label>Metodo <select name="smode"><option value="fit">Adatta (scala, nessun taglio)</option>
+    <option value="fill">Riempi (scala e taglia i bordi)</option><option value="center">Centra senza scalare</option></select></label>
+  <p class="hint">Vale per tutte le pagine del lavoro: utile quando il PDF ha formati misti.</p>
+  <div class="dlg-f"><button id="sizereset">Rimuovi</button><button id="sizecancel">Annulla</button><button id="sizeok" class="primary">Applica</button></div>
+</dialog>
+<dialog id="bookdlg">
+  <h2>Annulla booklet</h2>
+  <p id="bookinfo"></p>
+  <label>Schema <select name="kind"><option value="auto">Riconosciuto</option><option value="saddle">Punto metallico</option>
+    <option value="perfect">Brossura (segnature)</option><option value="sequence">Facciate in ordine di lettura</option></select></label>
+  <label data-sig hidden>Pagine per segnatura <input name="signature" type="number" min="4" step="4" value="16"></label>
+  <label>Margine da togliere<span class="u"></span> <input name="margin" type="number" step="any" value="0"></label>
+  <p class="hint">Ogni facciata viene divisa a metà e le pagine tornano nell'ordine di lettura. Il margine serve se intorno alle facciate ci sono segni di taglio.</p>
+  <div class="dlg-f"><button id="bookcancel">Annulla</button><button id="bookok" class="primary">Crea pagine singole</button></div>
+</dialog>
+<dialog id="splitdlg">
+  <h2>Dividi in file</h2>
+  <label>Ogni N pagine <input name="every" type="number" min="1" placeholder="es. 8"></label>
+  <label>oppure intervalli <input name="ranges" placeholder="1-8, 9-16, 17-ultima"></label>
+  <p class="hint">Ogni intervallo, separato da virgola, diventa un file. Con «ogni N» l'ultimo file può avere meno pagine.</p>
+  <div class="dlg-f"><button id="splitcancel">Annulla</button><button id="splitok" class="primary">Dividi e salva</button></div>
+</dialog>
+<dialog id="joindlg">
+  <h2>Unisci 2 pagine</h2>
+  <label>Disposizione <select name="dir"><option value="h">Affiancate (sinistra e destra)</option><option value="v">Una sopra l'altra</option></select></label>
+  <p class="hint">Crea pagine doppie da due pagine consecutive, senza segni né spazio. Imposta il layout; poi genera il PDF imposto.</p>
+  <div class="dlg-f"><button id="joincancel">Annulla</button><button id="joinok" class="primary">Applica</button></div>
 </dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>

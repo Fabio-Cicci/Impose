@@ -249,3 +249,10 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .pdfrow button { padding: 5px 10px }
 #ileft .inl { display: flex; align-items: center; gap: 6px; font-size: 12px }
 #creepsum { font-size: 12.5px; color: var(--ink) }
+
+#montable { max-height: 60vh; overflow: auto }
+#montable table { width: 100%; border-collapse: collapse; font-size: 12.5px }
+#montable th, #montable td { padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line) }
+#montable th { position: sticky; top: 0; background: var(--panel) }
+#montable tr.warn td { background: rgba(245, 158, 11, .14) }
+#ileft details > button { width: 100% }

@@ -47,14 +47,14 @@ form.elements.orient.onchange = () => { applyPreset(); changed(); };
 
 function params() {
   const p = { ops: imp.ops };
-  for (const n of ["mode", "bleed_mode"]) p[n] = val(n);
+  for (const n of ["mode", "bleed_mode", "resize_mode"]) p[n] = val(n);
   for (const n of ["sheet_w", "sheet_h", "cols", "rows", "gap", "signature", "creep", "overlap", "margin", "bleed",
     "mark_length", "mark_width", "mark_offset", "trim_left", "trim_right", "trim_top", "trim_bottom",
     "shift_x", "shift_y", "resize_w", "resize_h"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks"]) p[n] = form.elements[n].checked;
   p.stamps = val("stamp_text") ? [{ text: val("stamp_text"), pages: val("stamp_pages"), x: num("stamp_x"), y: num("stamp_y"),
     size: num("stamp_size"), start: num("stamp_start"), pad: num("stamp_pad"), align: val("stamp_align"),
-    font: val("stamp_font") }] : [];
+    font: val("stamp_font"), rotate: Number(val("stamp_rotate")) }] : [];
   p.masks = num("mask_w") && num("mask_h") ? [{ pages: val("mask_pages"), x: num("mask_x"), y: num("mask_y"), w: num("mask_w"), h: num("mask_h") }] : [];
   p.overlays = val("overlay_id") ? [{ input_id: val("overlay_id"), pages: val("overlay_pages"), x: num("overlay_x"), y: num("overlay_y"), scale: num("overlay_scale") || 1 }] : [];
   return p;
@@ -110,6 +110,114 @@ $("#sampleok").onclick = async () => {
     const a = await api("sample", { pages: Number(v("pages")), w: toMm(v("w")), h: toMm(v("h")) });
     sampledlg.close(); await usePdf(a);
   } catch (err) { toast(err); }
+};
+// ---- strumenti sul file: monitor pagine, dimensioni pagine, annulla booklet, dividi
+const dlgField = (d, n) => d.querySelector(`[name=${n}]`);
+const needPdf = () => val("input_id") || (toast(t("Scegli un PDF")), false);
+const pageInfo = () => api("pages/info", { input_id: val("input_id") });
+
+const mondlg = $("#mondlg");
+$("#monopen").onclick = async () => {
+  if (!needPdf()) return;
+  const r = await pageInfo(), first = r.rows[0], d = v => fmt(v);
+  $("#monsum").textContent = r.mixed
+    ? `${t("Attenzione")}: ${r.formats.length} ${t("formati diversi")} (${r.formats.slice(0, 6).map(([w, hh]) => `${d(w)}×${d(hh)}`).join(", ")}${r.formats.length > 6 ? "…" : ""}) · ${r.total} ${t("pagine")}`
+    : `${t("Tutte le pagine hanno lo stesso formato")}: ${d(first.w)}×${d(first.h)} ${unit()} · ${r.total} ${t("pagine")}`;
+  const head = h("tr", {}, ...["Pag.", "Rifilo", "Pagina intera", "Abbondanza (sx · alto · dx · basso)", "Box", "Rot."].map(x => h("th", {}, t(x))));
+  const rows = r.rows.map(x => h("tr", { className: x.w !== first.w || x.h !== first.h ? "warn" : "" },
+    h("td", {}, String(x.n)), h("td", {}, `${d(x.w)} × ${d(x.h)}`), h("td", {}, `${d(x.page[0])} × ${d(x.page[1])}`),
+    h("td", {}, x.bleed.map(d).join(" · ")), h("td", {}, [x.trimbox && "TrimBox", x.bleedbox && "BleedBox"].filter(Boolean).join(" ") || "—"),
+    h("td", {}, x.rotate ? `${x.rotate}°` : "—")));
+  $("#montable").replaceChildren(h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows)),
+    ...(r.total > r.shown ? [h("p", { className: "hint" }, `${t("Mostrate le prime")} ${r.shown} ${t("pagine")}`)] : []));
+  mondlg.showModal();
+};
+$("#monclose").onclick = () => mondlg.close();
+
+const sizedlg = $("#sizedlg");
+function sizeOptions() {
+  dlgField(sizedlg, "size").replaceChildren(h("option", { value: "first" }, t("Come la prima pagina")), h("option", { value: "largest" }, t("Come la pagina più grande")),
+    ...Object.keys(formats()).map(k => h("option", { value: k }, k)), h("option", { value: CUSTOM }, t("F.to personalizzato")));
+}
+const sizeSync = () => { for (const el of sizedlg.querySelectorAll("[data-custom]")) el.hidden = dlgField(sizedlg, "size").value !== CUSTOM; };
+dlgField(sizedlg, "size").onchange = sizeSync;
+$("#sizeopen").onclick = () => {
+  if (!needPdf()) return;
+  sizeOptions(); dlgField(sizedlg, "smode").value = val("resize_mode");
+  dlgField(sizedlg, "sw").value = fromMm(210); dlgField(sizedlg, "sh").value = fromMm(297);
+  sizeSync(); sizedlg.showModal();
+};
+$("#sizecancel").onclick = () => sizedlg.close();
+$("#sizereset").onclick = () => { form.elements.resize_w.value = "0"; form.elements.resize_h.value = "0"; sizedlg.close(); changed(); };
+$("#sizeok").onclick = async () => {
+  const k = dlgField(sizedlg, "size").value;
+  let w, hh;
+  if (k === "first" || k === "largest") {
+    const rows = (await pageInfo()).rows;
+    const pick = k === "first" ? rows[0] : rows.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a));
+    [w, hh] = [pick.w, pick.h];
+  } else if (k === CUSTOM) [w, hh] = [toMm(dlgField(sizedlg, "sw").value), toMm(dlgField(sizedlg, "sh").value)];
+  else [w, hh] = formats()[k];
+  if (!(w > 0 && hh > 0)) return toast(t("Misure non valide"));
+  form.elements.resize_w.value = fromMm(w); form.elements.resize_h.value = fromMm(hh);
+  form.elements.resize_mode.value = dlgField(sizedlg, "smode").value;
+  sizedlg.close(); changed();
+};
+
+const bookdlg = $("#bookdlg");
+let bookDetect = null;
+const bookSync = () => { bookdlg.querySelector("[data-sig]").hidden = dlgField(bookdlg, "kind").value !== "perfect"; };
+dlgField(bookdlg, "kind").onchange = bookSync;
+$("#bookopen").onclick = async () => {
+  if (!needPdf()) return;
+  bookDetect = await api("booklet/detect", { input_id: val("input_id") });
+  const KIND = { saddle: t("punto metallico"), perfect: t("brossura"), sequence: t("facciate in ordine di lettura") };
+  $("#bookinfo").textContent = !bookDetect.spreads
+    ? t("Il file non sembra imposto: le pagine non sono facciate doppie. Puoi comunque scegliere uno schema.")
+    : `${t("Riconosciuto")}: ${KIND[bookDetect.kind]}${bookDetect.signature ? ` (${bookDetect.signature} ${t("pagine")})` : ""} · ${bookDetect.pages} ${t("facciate")} · ${t("affidabilità")} ${t(bookDetect.confidence)}`
+      + (bookDetect.confidence === "bassa" ? ` — ${t("controlla il risultato")}` : "");
+  dlgField(bookdlg, "kind").value = bookDetect.spreads ? "auto" : "saddle";
+  dlgField(bookdlg, "margin").value = "0";
+  bookSync(); bookdlg.showModal();
+};
+$("#bookcancel").onclick = () => bookdlg.close();
+$("#bookok").onclick = async () => {
+  let kind = dlgField(bookdlg, "kind").value, signature = Number(dlgField(bookdlg, "signature").value) || 0;
+  if (kind === "auto") { kind = bookDetect.kind; signature = bookDetect.signature; }
+  try {
+    const a = await api("booklet/undo", { input_id: val("input_id"), kind, signature, margin: toMm(dlgField(bookdlg, "margin").value) || 0 });
+    bookdlg.close(); await usePdf(a);
+    toast(`${t("Pagine singole create")}: ${a.meta.pages.length ? a.meta.pages.length : ""}`.replace(/: $/, ""));
+  } catch { /* messaggio già mostrato da api() */ }
+};
+
+const splitdlg = $("#splitdlg");
+$("#splitopen").onclick = () => { if (needPdf()) splitdlg.showModal(); };
+$("#splitcancel").onclick = () => splitdlg.close();
+$("#splitok").onclick = async () => {
+  try {
+    const r = await api("split", { input_id: val("input_id"), every: Number(dlgField(splitdlg, "every").value) || 0, ranges: dlgField(splitdlg, "ranges").value });
+    splitdlg.close();
+    const ids = r.parts.map(p => p.id), dk = window.pywebview?.api;
+    if (dk) {
+      const s = await dk.save_split(ids);
+      if (s.error) toast(s.error); else if (s.saved) toast(`${s.count} ${t("file salvati in")} ${s.saved}`);
+    } else for (const id of ids) { h("a", { href: `/api/assets/${id}/download`, download: "" }).click(); await new Promise(res => setTimeout(res, 400)); }
+  } catch { /* messaggio già mostrato da api() */ }
+};
+
+// unisci 2 pagine: è un N-up 1×2 senza segni né spazio, con il foglio grande quanto la coppia
+const joindlg = $("#joindlg");
+$("#joinopen").onclick = () => { if (needPdf()) joindlg.showModal(); };
+$("#joincancel").onclick = () => joindlg.close();
+$("#joinok").onclick = async () => {
+  const first = (await pageInfo()).rows[0], dir = dlgField(joindlg, "dir").value;
+  const f = form.elements;
+  f.mode.value = "nup"; f.duplex.checked = false; f.marks.checked = false; f.gap.value = "0";
+  f.cols.value = dir === "h" ? 2 : 1; f.rows.value = dir === "h" ? 1 : 2;
+  f.sheet_w.value = fromMm(first.w * (dir === "h" ? 2 : 1)); f.sheet_h.value = fromMm(first.h * (dir === "v" ? 2 : 1));
+  f.bleed.value = "0"; f.resize_w.value = "0"; f.resize_h.value = "0";
+  joindlg.close(); syncPreset(); changed();
 };
 // assistente creep: spessore per foglio piegato -> campo "Creep"
 const creepdlg = $("#creepdlg");
