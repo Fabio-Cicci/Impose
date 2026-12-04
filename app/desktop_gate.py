@@ -191,7 +191,7 @@ async def terms_accept(request: Request):
         return JSONResponse({"error": "Accesso negato"}, 403)
     try:
         b = await request.json()
-        await run_in_threadpool(terms.accept, int(b.get("version", 0)), b.get("specific"))
+        await run_in_threadpool(terms.accept, int(b.get("version", 0)), b.get("specific"), b.get("professional"))
     except (ValueError, AttributeError, TypeError) as e:
         return JSONResponse({"error": str(e) or "Richiesta non valida"}, 400)
     return JSONResponse({"accepted": True})

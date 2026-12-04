@@ -137,6 +137,20 @@ class DeskApi:
         self._last = dest
         return {"saved": str(dest)}
 
+    def save_terms(self) -> dict:
+        """Copia delle condizioni d'uso su supporto durevole, dove sceglie l'utente."""
+        from . import terms
+
+        dest = _dialog("SAVE", save_filename=f"Condizioni VDP Studio v{terms.TERMS_VERSION}.html",
+                       file_types=("Pagina HTML (*.html)",))
+        if not dest:
+            return {"cancelled": True}
+        try:
+            dest.write_text(terms.document(terms.accepted_at()), encoding="utf-8")
+        except OSError as e:
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        return {"saved": str(dest)}
+
     def quit(self) -> None:
         """Rifiuto delle condizioni d'uso: chiude l'app."""
         import webview

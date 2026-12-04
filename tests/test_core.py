@@ -578,10 +578,15 @@ def test_terms_acceptance(tmp_path, monkeypatch):
     monkeypatch.setenv("VDP_HOME", str(tmp_path))
     assert terms.accepted() is False
     with pytest.raises(ValueError):
-        terms.accept(terms.TERMS_VERSION + 1, True)          # versione diversa da quella mostrata
+        terms.accept(terms.TERMS_VERSION + 1, True, True)          # versione diversa da quella mostrata
     with pytest.raises(ValueError):
-        terms.accept(terms.TERMS_VERSION, False)             # manca l'approvazione artt. 1341-1342
-    terms.accept(terms.TERMS_VERSION, True)
+        terms.accept(terms.TERMS_VERSION, False, True)       # manca l'approvazione artt. 1341-1342
+    with pytest.raises(ValueError):
+        terms.accept(terms.TERMS_VERSION, True, False)       # manca la dichiarazione di uso professionale
+    terms.accept(terms.TERMS_VERSION, True, True)
     assert terms.accepted() is True
+    d = tmp_path
+    assert list(d.rglob("terms-log.jsonl")) and list(d.rglob(f"terms-v{terms.TERMS_VERSION}-accettate.html"))
+    assert terms.digest() in terms.document(1)
     monkeypatch.setattr(terms, "digest", lambda: "testo-cambiato")
     assert terms.accepted() is False                          # nuovo testo: nuova accettazione

@@ -124,7 +124,8 @@ $("#licform").onsubmit = async e => {
 async function showTerms(mustAccept) {
   const box = $("#terms"), text = $("#terms-text");
   if (!text.childElementCount) text.innerHTML = await (await fetch("/static/termini.html")).text(); // file nostro
-  for (const id of ["#terms-ok", "#terms-specific"]) { $(id).checked = false; $(id).disabled = true; }
+  const boxes = ["#terms-ok", "#terms-pro", "#terms-specific"].map(id => $(id));
+  for (const b of boxes) { b.checked = false; b.disabled = true; }
   $("#terms-accept").disabled = true;
   for (const id of ["#terms-accept-box", "#terms-hint", "#terms-decline", "#terms-accept"]) $(id).hidden = !mustAccept;
   $("#terms-close").hidden = mustAccept;
@@ -134,18 +135,22 @@ async function showTerms(mustAccept) {
   // le caselle si attivano solo dopo aver scorso tutto il testo
   const read = () => {
     if (text.scrollTop + text.clientHeight < text.scrollHeight - 8) return;
-    for (const id of ["#terms-ok", "#terms-specific"]) $(id).disabled = false;
-    $("#terms-hint").textContent = "Spunta entrambe le caselle per accettare.";
+    for (const b of boxes) b.disabled = false;
+    $("#terms-hint").textContent = "Spunta tutte e tre le caselle per accettare.";
   };
   text.onscroll = read;
   read(); // finestra abbastanza alta da mostrare tutto
-  const both = () => ($("#terms-accept").disabled = !($("#terms-ok").checked && $("#terms-specific").checked));
-  $("#terms-ok").onchange = $("#terms-specific").onchange = both;
+  const all = () => ($("#terms-accept").disabled = !boxes.every(b => b.checked));
+  for (const b of boxes) b.onchange = all;
+  $("#terms-copy").onclick = async () => {
+    const r = await window.pywebview?.api?.save_terms?.();
+    if (r?.error) toast(r.error); else if (r?.saved) toast("Copia salvata in " + r.saved);
+  };
   return new Promise(resolve => {
     $("#terms-close").onclick = () => { box.hidden = true; resolve(); };
     $("#terms-accept").onclick = async () => {
       const { version } = await (await fetch("/api/desktop/terms")).json();
-      await api("desktop/terms", { version, specific: $("#terms-specific").checked });
+      await api("desktop/terms", { version, professional: $("#terms-pro").checked, specific: $("#terms-specific").checked });
       box.hidden = true; resolve();
     };
     $("#terms-decline").onclick = () => {
