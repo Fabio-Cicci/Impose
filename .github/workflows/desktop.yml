@@ -13,13 +13,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      # Mac Intel: minimo macOS 10.15 (Catalina). libjpeg, qpdf e OpenSSL compilati per 10.15;
-      # pikepdf e cryptography poi da sorgente contro di esse (vedi lo script)
-      - name: Librerie native per Catalina (Mac Intel)
-        if: matrix.os == 'macos-15-intel'
+      # minimo macOS: 10.15 (Catalina) su Intel, 11 (Big Sur) su Apple Silicon. Vedi lo script
+      - name: Librerie native per la versione minima di macOS
+        if: runner.os == 'macOS'
         run: |
           brew install pkgconf
-          bash packaging/macos_intel_deps.sh
+          bash packaging/macos_deps.sh ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}
       - name: Dipendenze Python
         shell: bash
         run: |
@@ -30,7 +29,7 @@ jobs:
       - run: python packaging/build_desktop.py
       - name: Versione minima di macOS dei binari
         if: runner.os == 'macOS'
-        run: python packaging/check_macos_min.py "dist/VDP Studio.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || 'report' }}
+        run: python packaging/check_macos_min.py "dist/VDP Studio.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}
       - uses: actions/upload-artifact@v4
         with:
           name: vdp-studio-${{ matrix.os }}
