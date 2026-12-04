@@ -137,6 +137,13 @@ class DeskApi:
         self._last = dest
         return {"saved": str(dest)}
 
+    def quit(self) -> None:
+        """Rifiuto delle condizioni d'uso: chiude l'app."""
+        import webview
+
+        for w in list(webview.windows):
+            w.destroy()
+
     def pick_project(self) -> dict:
         """Primo passo di Apri: solo la scelta del file. L'interfaccia chiude il lavoro aperto solo dopo."""
         path = _dialog("OPEN", file_types=PROJECT_TYPES + ("Tutti i file (*.*)",))
@@ -148,9 +155,13 @@ class DeskApi:
         from . import project, storage
         from .main import inspect
 
+        from . import terms
+
         src, self._picked = self._picked, None
         if not src:
             return {"error": "Nessun lavoro scelto"}
+        if not terms.accepted():
+            return {"error": "Accetta le condizioni d'uso per continuare"}
         tenant = _tenant()
 
         def ingest(kind, path, name):

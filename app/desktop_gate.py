@@ -14,7 +14,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
-from . import auth, db
+from . import auth, db, terms
 from . import desktop_license as dl
 
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -43,6 +43,9 @@ class Gate:
         path = scope.get("path", "")
         if scope["type"] != "http" or not path.startswith("/api/") or path.startswith("/api/desktop/"):
             return await self.app(scope, receive, send)
+        if scope["method"] in WRITE and not terms.accepted():  # anche se l'interfaccia venisse aggirata
+            res = JSONResponse({"error": "Accetta le condizioni d'uso per continuare"}, 403)
+            return await res(scope, receive, send)
         if scope["method"] in WRITE and path not in OPEN_WRITES and dl.status()["state"] not in WRITABLE:
             res = JSONResponse({"error": "Licenza non attiva: app in sola lettura"}, 402)
             return await res(scope, receive, send)
@@ -177,6 +180,23 @@ async def close_work(request: Request):
     return JSONResponse({"closed": await run_in_threadpool(_close_work)})
 
 
+async def terms_status(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "Accesso negato"}, 403)
+    return JSONResponse({"accepted": await run_in_threadpool(terms.accepted), "version": terms.TERMS_VERSION})
+
+
+async def terms_accept(request: Request):
+    if not _authorized(request):
+        return JSONResponse({"error": "Accesso negato"}, 403)
+    try:
+        b = await request.json()
+        await run_in_threadpool(terms.accept, int(b.get("version", 0)), b.get("specific"))
+    except (ValueError, AttributeError, TypeError) as e:
+        return JSONResponse({"error": str(e) or "Richiesta non valida"}, 400)
+    return JSONResponse({"accepted": True})
+
+
 def routes() -> list[Route]:
     """Rotte aggiunte solo in modalità desktop."""
     return [
@@ -187,4 +207,6 @@ def routes() -> list[Route]:
         Route("/api/desktop/setup", setup_status),
         Route("/api/desktop/setup", setup, methods=["POST"]),
         Route("/api/desktop/close", close_work, methods=["POST"]),
+        Route("/api/desktop/terms", terms_status),
+        Route("/api/desktop/terms", terms_accept, methods=["POST"]),
     ]

@@ -47,6 +47,7 @@
     <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
     <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
     <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
+    <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
     <button id="logout">Esci</button>
@@ -200,6 +201,26 @@
       <label class="drop" data-kind="data"><input type="file" id="wz-data" accept=".csv,.txt,.xlsx"><em>XLS</em><strong>Trascina qui Excel o CSV</strong><span>.xlsx, .csv o .txt · prima riga con i nomi dei campi</span></label>
       <form id="wz-nodata" class="saved">oppure senza file: <label>copie <input name="copies" type="number" min="1" max="100000" value="100" required></label> <button>Continua senza dati</button></form>
     </section>
+  </div>
+</div>
+<!-- condizioni d'uso dell'app desktop: al primo avvio e a ogni nuova versione -->
+<div id="terms" hidden>
+  <div class="terms-box" role="dialog" aria-modal="true" aria-labelledby="terms-title">
+    <h1 id="terms-title">Condizioni d'uso di VDP Studio</h1>
+    <div id="terms-text" tabindex="0"></div>
+    <p id="terms-hint">Scorri il testo fino in fondo per poter accettare.</p>
+    <div id="terms-accept-box">
+      <label><input type="checkbox" id="terms-ok" disabled> Ho letto e accetto le Condizioni d'uso, in particolare che il software
+        può contenere errori e che la verifica del lavoro finito spetta a me.</label>
+      <label><input type="checkbox" id="terms-specific" disabled> Ai sensi degli artt. 1341 e 1342 del Codice civile approvo
+        specificamente gli articoli 4 (assenza di garanzie), 5 (verifica del lavoro), 6 (limitazione di responsabilità),
+        7 (manleva), 8 (dati e copie di sicurezza) e 12 (legge applicabile e foro competente).</label>
+    </div>
+    <div class="row end">
+      <button id="terms-decline">Rifiuta ed esci</button>
+      <button id="terms-accept" class="primary" disabled>Accetto</button>
+      <button id="terms-close" class="primary" hidden>Chiudi</button>
+    </div>
   </div>
 </div>
 <!-- domande e conferme: prompt()/confirm() non sono disponibili nella webview dell'app desktop (WKWebView) -->

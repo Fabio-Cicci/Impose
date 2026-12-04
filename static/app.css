@@ -196,3 +196,21 @@ body:not(.desk) .deskonly { display: none !important; }
 #askdlg p { margin: 0 0 12px }
 #askdlg input { width: 100%; margin-bottom: 14px }
 #askdlg .row.end { justify-content: flex-end; gap: 8px }
+
+/* condizioni d'uso: sopra tutto, testo scorrevole, clausole chiave evidenziate */
+#terms { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: #05070acc; backdrop-filter: blur(6px) }
+#terms[hidden] { display: none }
+.terms-box { width: min(860px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; gap: 12px; padding: 24px;
+  background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 30px 80px #000a }
+.terms-box h1 { margin: 0; font-size: 20px }
+#terms-text { flex: 1; min-height: 200px; overflow-y: auto; padding: 4px 18px 4px 4px; line-height: 1.55; font-size: 13.5px; color: var(--ink) }
+#terms-text:focus { outline: none }
+#terms-text h2 { font-size: 14px; margin: 18px 0 6px }
+#terms-text ul { margin: 6px 0; padding-left: 20px }
+#terms-text .terms-meta, #terms-text .terms-end { color: var(--mute); font-size: 12px }
+#terms-text .terms-key { border-left: 3px solid #f59e0b; background: #f59e0b14; padding: 2px 14px 6px; margin: 12px 0; border-radius: 0 8px 8px 0 }
+#terms-hint { margin: 0; color: #fbbf24; font-size: 13px }
+#terms-accept-box { display: grid; gap: 8px; font-size: 13px }
+#terms-accept-box label { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45 }
+#terms-accept-box input { margin-top: 3px; flex: none }
+#terms-accept-box label:has(input:disabled) { opacity: .55 }

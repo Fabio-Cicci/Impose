@@ -120,6 +120,46 @@ $("#licform").onsubmit = async e => {
   try { await api("desktop/license/activate", { key }); e.target.reset(); await checkLicense(); toast("Licenza attivata"); }
   catch { /* errore già mostrato da api() */ }
 };
+// ---- Condizioni d'uso (solo desktop). Il server rifiuta comunque le scritture finché non sono accettate.
+async function showTerms(mustAccept) {
+  const box = $("#terms"), text = $("#terms-text");
+  if (!text.childElementCount) text.innerHTML = await (await fetch("/static/termini.html")).text(); // file nostro
+  for (const id of ["#terms-ok", "#terms-specific"]) { $(id).checked = false; $(id).disabled = true; }
+  $("#terms-accept").disabled = true;
+  for (const id of ["#terms-accept-box", "#terms-hint", "#terms-decline", "#terms-accept"]) $(id).hidden = !mustAccept;
+  $("#terms-close").hidden = mustAccept;
+  text.scrollTop = 0;
+  box.hidden = false;
+  text.focus();
+  // le caselle si attivano solo dopo aver scorso tutto il testo
+  const read = () => {
+    if (text.scrollTop + text.clientHeight < text.scrollHeight - 8) return;
+    for (const id of ["#terms-ok", "#terms-specific"]) $(id).disabled = false;
+    $("#terms-hint").textContent = "Spunta entrambe le caselle per accettare.";
+  };
+  text.onscroll = read;
+  read(); // finestra abbastanza alta da mostrare tutto
+  const both = () => ($("#terms-accept").disabled = !($("#terms-ok").checked && $("#terms-specific").checked));
+  $("#terms-ok").onchange = $("#terms-specific").onchange = both;
+  return new Promise(resolve => {
+    $("#terms-close").onclick = () => { box.hidden = true; resolve(); };
+    $("#terms-accept").onclick = async () => {
+      const { version } = await (await fetch("/api/desktop/terms")).json();
+      await api("desktop/terms", { version, specific: $("#terms-specific").checked });
+      box.hidden = true; resolve();
+    };
+    $("#terms-decline").onclick = () => {
+      if (window.pywebview?.api?.quit) return window.pywebview.api.quit();
+      $("#terms-hint").textContent = "Senza accettare le condizioni non è possibile usare VDP Studio.";
+    };
+  });
+}
+async function ensureTerms() {
+  const r = await fetch("/api/desktop/terms");
+  if (r.ok && !(await r.json()).accepted) await showTerms(true);
+}
+$("#termsbtn").onclick = () => showTerms(false);
+
 async function start() {
   state.me = await api("me");
   await checkLicense();
@@ -127,6 +167,7 @@ async function start() {
   const desk = await fetch("/api/desktop/setup").then(r => r.ok ? r.json() : null).catch(() => null);
   isDesk = !!desk;
   document.body.classList.toggle("desk", isDesk);
+  if (isDesk) await ensureTerms(); // prima di qualunque operazione sui file
   // ogni avvio parte pulito: lo stato dell'editor non sopravvive alla chiusura, i file rimasti sarebbero orfani
   if (isDesk) await api("desktop/close", {});
   // desktop di prova senza credenziali: un solo utente locale, niente inviti né uscita

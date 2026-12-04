@@ -464,6 +464,10 @@ def test_desktop_gate_readonly_and_token(monkeypatch):
                               Route("/api/desktop/license", ok)])
     app = gate.Gate(inner)
     monkeypatch.setenv("DESKTOP_TOKEN", "t" * 43)
+    monkeypatch.setattr(gate.terms, "accepted", lambda: False)
+    monkeypatch.setattr(dl, "status", lambda: {"state": "active"})
+    assert _asgi(app, "POST", "/api/jobs")["status"] == 403             # condizioni d'uso non accettate
+    monkeypatch.setattr(gate.terms, "accepted", lambda: True)
     monkeypatch.setattr(dl, "status", lambda: {"state": "none"})
     assert _asgi(app, "GET", "/api/jobs")["status"] == 200              # lettura sempre permessa
     assert _asgi(app, "POST", "/api/jobs")["status"] == 402             # scrittura senza licenza
@@ -565,3 +569,19 @@ def test_project_file_roundtrip_and_safety(tmp_path, monkeypatch):
     (tmp_path / "rotto.vdp").write_bytes(b"non zip")
     with pytest.raises(project.ProjectError):
         project.unpack("t1", tmp_path / "rotto.vdp", ingest)
+
+
+def test_terms_acceptance(tmp_path, monkeypatch):
+    """Condizioni d'uso: versione corrente, approvazione specifica, testo non modificato."""
+    from app import terms
+
+    monkeypatch.setenv("VDP_HOME", str(tmp_path))
+    assert terms.accepted() is False
+    with pytest.raises(ValueError):
+        terms.accept(terms.TERMS_VERSION + 1, True)          # versione diversa da quella mostrata
+    with pytest.raises(ValueError):
+        terms.accept(terms.TERMS_VERSION, False)             # manca l'approvazione artt. 1341-1342
+    terms.accept(terms.TERMS_VERSION, True)
+    assert terms.accepted() is True
+    monkeypatch.setattr(terms, "digest", lambda: "testo-cambiato")
+    assert terms.accepted() is False                          # nuovo testo: nuova accettazione
