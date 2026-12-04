@@ -63,7 +63,11 @@ with sync_playwright() as p:
     expect(page.locator("#right .job").first).to_contain_text("pronto", timeout=400_000)
     print(f"VDP 10000 record: {time.time() - start:.0f}s")
     page.click("[data-view=impose]")
-    page.select_option("#impose [name=input_id]", label="vdp_biglietto.pdf")
+    # il menu dei PDF è nascosto (l'utente usa "Cambia"): qui lo si imposta come farebbe un caricamento
+    def pick_pdf(name):
+        page.eval_on_selector("#impose [name=input_id]", """(s, n) => { s.value = [...s.options].find(o => o.text === n).value;
+          s.dispatchEvent(new Event('change', { bubbles: true })); }""", name)
+    pick_pdf("vdp_biglietto.pdf")
     page.fill("#impose [name=cols]", "3")
     page.fill("#impose [name=rows]", "7")
     start = time.time()
@@ -76,7 +80,7 @@ with sync_playwright() as p:
     d.value.save_as(out / "imposto.pdf")
     # la scelta del PDF sopravvive all'aggiornamento dell'elenco
     assert page.eval_on_selector("#impose [name=input_id]", "s => s.selectedOptions[0].text") == "vdp_biglietto.pdf"
-    page.select_option("#impose [name=input_id]", label="biglietto.pdf")
+    pick_pdf("biglietto.pdf")
     expect(page.locator("#thumbs figure")).to_have_count(1)
     page.fill("#count", "3")
     page.click("[data-op=duplicate]")  # senza selezione: avviso

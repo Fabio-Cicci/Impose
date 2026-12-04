@@ -214,3 +214,22 @@ body:not(.desk) .deskonly { display: none !important; }
 #terms-accept-box label { display: flex; gap: 10px; align-items: flex-start; line-height: 1.45 }
 #terms-accept-box input { margin-top: 3px; flex: none }
 #terms-accept-box label:has(input:disabled) { opacity: .55 }
+
+/* impose: barra del lavoro, riga PDF, mappa abbondanza, preferenze */
+header button:disabled { opacity: .35; pointer-events: none }
+#prefsbtn { font-size: 16px; padding: 4px 9px }
+nav .tog { border-color: var(--line2); color: var(--mute) }
+nav .tog.on { color: var(--accent); background: var(--panel2); border-color: var(--accent) }
+.pdfrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px }
+.pdfrow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600 }
+#bignum { font-size: 220px; font-weight: 800; line-height: 1.1; color: var(--mute); margin: 40px 0 }
+#bleedmap { display: flex; gap: 20px; align-items: center; justify-content: center; margin: 0 auto 16px; padding: 12px; width: fit-content; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; text-align: left }
+#bleedmap ul { list-style: none; margin: 0; padding: 0; font-size: 12.5px; display: grid; gap: 6px }
+#bleedmap li::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border: 1.5px solid currentColor }
+#bleedmap .bm-page { fill: var(--panel2); stroke: var(--ink); stroke-width: 1; color: var(--ink) }
+#bleedmap .bm-bleed { fill: rgba(244, 114, 182, .25); stroke: #f472b6; stroke-width: .8; color: #f472b6 }
+#bleedmap .bm-marks { fill: none; stroke: var(--mute); stroke-width: .6; stroke-dasharray: 3 2; color: var(--mute) }
+#prefsdlg label { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 10px 0 }
+label:has(> .u) { justify-content: flex-start }
+label:has(> .u) > :is(input, select) { margin-left: auto }
+label > .u { margin-left: -6px }

@@ -26,7 +26,7 @@ AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
                "/api/preview", "/api/impose/preview", "/api/impose/thumbs",
-               "/api/desktop/close"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
+               "/api/desktop/close", "/api/desktop/prefs"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
 
 
 def _token() -> str:
@@ -197,6 +197,34 @@ async def terms_accept(request: Request):
     return JSONResponse({"accepted": True})
 
 
+PREFS = {"lang": ("it", "en", "es", "pt", "de"), "units": ("mm", "in"), "paper": ("eu", "us")}
+
+
+def _prefs_file():
+    return dl.data_dir() / "prefs.json"
+
+
+async def prefs(request: Request):
+    """Preferenze di interfaccia (lingua, unità, formati carta): l'origine locale cambia a ogni avvio, quindi non basta localStorage."""
+    if not _authorized(request):
+        return JSONResponse({"error": "Accesso negato"}, 403)
+    f = _prefs_file()
+    cur = {}
+    try:
+        cur = json.loads(f.read_text())
+    except (OSError, ValueError):
+        pass
+    if request.method == "POST":
+        try:
+            b = await request.json()
+            cur.update({k: b[k] for k in PREFS if k in b and b[k] in PREFS[k]})
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(json.dumps(cur))
+        except (ValueError, TypeError, OSError):
+            return JSONResponse({"error": "Richiesta non valida"}, 400)
+    return JSONResponse({k: cur.get(k, v[0]) for k, v in PREFS.items()})
+
+
 def routes() -> list[Route]:
     """Rotte aggiunte solo in modalità desktop."""
     return [
@@ -209,4 +237,5 @@ def routes() -> list[Route]:
         Route("/api/desktop/close", close_work, methods=["POST"]),
         Route("/api/desktop/terms", terms_status),
         Route("/api/desktop/terms", terms_accept, methods=["POST"]),
+        Route("/api/desktop/prefs", prefs, methods=["GET", "POST"]),
     ]

@@ -34,20 +34,19 @@
   <header>
     <span class="logo">VDP Studio</span>
     <button id="newjob" class="primary wr">+ Nuovo lavoro</button>
+    <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
+    <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
+    <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <button data-view="vdp" class="primary">Dati variabili</button><button data-view="impose">Impose e pagine</button>
-    <label class="btn wr" id="pdfbtn" hidden>Carica PDF<input type="file" id="up-pdf" accept=".pdf" hidden></label>
     <label class="btn wr">Cambia dati<input type="file" id="up-data" accept=".csv,.txt,.xlsx" hidden></label>
     <label class="btn wr">Immagini ZIP<input type="file" id="up-images" accept=".zip" hidden></label>
-    <label class="btn wr" id="fontbtn" hidden>Carica font<input type="file" id="up-font" accept=".ttf" hidden></label>
     <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
     <button id="save" class="wr multi">Salva modello</button>
     <button id="generate" class="primary wr">Genera PDF</button>
     <button id="toimpose" class="wr" title="Genera il PDF dei dati variabili e aprilo in Impose">Genera e imponi →</button>
-    <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
-    <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
     <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
-    <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
+    <button id="prefsbtn" title="Preferenze" aria-label="Preferenze">⚙</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
     <button id="logout">Esci</button>
@@ -103,14 +102,21 @@
       <div id="thumbs"></div>
     </aside>
     <section id="imain">
-      <nav><button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
+      <nav>
+        <button id="ipreview" class="tog on" aria-pressed="true" title="Mostra o nascondi l'anteprima delle pagine">Anteprima</button>
+        <button id="ibleedmap" class="tog" aria-pressed="false" title="Mostra dov'è l'abbondanza e la pagina rispetto ai margini">Abbondanza</button>
+        <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
+      <div id="bleedmap" hidden></div>
+      <div id="bignum" hidden></div>
       <div id="warnings"></div>
       <img id="sheet" alt="Anteprima del foglio" hidden>
     </section>
     <aside id="iright">
       <h2>Impose</h2>
     <form id="impose">
-      <label>PDF <select name="input_id"></select></label>
+      <div class="pdfrow"><span>PDF</span><b id="pdfname"></b>
+        <label class="btn">Cambia<input type="file" id="up-impdf" accept=".pdf" hidden></label></div>
+      <select name="input_id" hidden></select>
       <div class="row multi"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
       <details open><summary>Layout</summary>
       <label>Modo <select name="mode">
@@ -119,45 +125,46 @@
         <option value="perfect">Brossura</option><option value="tile">Tile (poster)</option>
         <option value="none">Solo pagine</option></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Foglio L (mm) <input name="sheet_w" type="number" step="any" value="320"></label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Foglio H (mm) <input name="sheet_h" type="number" step="any" value="450"></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Larghezza<span class="u"></span> <input name="sheet_w" type="number" step="any" value="320"></label>
+      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Altezza<span class="u"></span> <input name="sheet_h" type="number" step="any" value="450"></label>
       <label data-modes="nup cut_stack step_repeat">Colonne <input name="cols" type="number" step="1" value="2"></label>
       <label data-modes="nup cut_stack step_repeat">Righe <input name="rows" type="number" step="1" value="2"></label>
-      <label data-modes="nup cut_stack step_repeat">Interspazio mm <input name="gap" type="number" step="any" value="0"></label>
+      <label data-modes="nup cut_stack step_repeat">Interspazio<span class="u"></span> <input name="gap" type="number" step="any" value="0"></label>
       <button type="button" id="fill" data-modes="nup cut_stack step_repeat">Riempi il foglio</button>
       <label data-modes="nup cut_stack step_repeat">Fronte/retro <input name="duplex" type="checkbox"></label>
       <label data-modes="perfect">Segnatura <input name="signature" type="number" step="4" value="16"></label>
-      <label data-modes="saddle perfect">Creep mm/foglio <input name="creep" type="number" step="0.05" value="0"></label>
-      <label data-modes="tile">Sovrapposizione <input name="overlap" type="number" step="any" value="10"></label>
-      <label data-modes="tile">Margine foglio <input name="margin" type="number" step="any" value="10"></label>
+      <label data-modes="saddle perfect">Creep<span class="u"></span> <input name="creep" type="number" step="0.05" value="0"></label>
+      <label data-modes="tile">Sovrapposizione<span class="u"></span> <input name="overlap" type="number" step="any" value="10"></label>
+      <label data-modes="tile">Margine foglio<span class="u"></span> <input name="margin" type="number" step="any" value="10"></label>
       </details>
       <details open><summary>Abbondanza</summary>
-      <label>Abbondanza mm <input name="bleed" type="number" step="0.5" value="0"></label>
+      <label>Abbondanza<span class="u"></span> <input name="bleed" type="number" step="0.5" value="0"></label>
       <label>Origine <select name="bleed_mode"><option value="existing">Già nel PDF</option>
         <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
       </details>
       <details open><summary>Segni di taglio</summary>
       <label>Mostra <input name="marks" type="checkbox" checked></label>
-      <label>Lunghezza mm <input name="mark_length" type="number" step="0.5" value="5"></label>
+      <label>Lunghezza<span class="u"></span> <input name="mark_length" type="number" step="0.5" value="5"></label>
       <label>Spessore pt <input name="mark_width" type="number" step="0.05" value="0.25"></label>
-      <label>Distanza mm <input name="mark_offset" type="number" step="0.5" value="3"></label>
+      <label>Distanza<span class="u"></span> <input name="mark_offset" type="number" step="0.5" value="3"></label>
       <label data-modes="saddle perfect">Segni di piega <input name="fold_marks" type="checkbox" checked></label>
       </details>
       <details><summary>Rifila, sposta, ridimensiona</summary>
-      <label>Rifila sinistra <input name="trim_left" type="number" step="0.5" value="0"></label>
-      <label>Rifila destra <input name="trim_right" type="number" step="0.5" value="0"></label>
-      <label>Rifila alto <input name="trim_top" type="number" step="0.5" value="0"></label>
-      <label>Rifila basso <input name="trim_bottom" type="number" step="0.5" value="0"></label>
-      <label>Sposta X <input name="shift_x" type="number" step="0.5" value="0"></label>
-      <label>Sposta Y (su +) <input name="shift_y" type="number" step="0.5" value="0"></label>
-      <label>Nuova L (0 = no) <input name="resize_w" type="number" step="0.5" value="0"></label>
-      <label>Nuova H (0 = no) <input name="resize_h" type="number" step="0.5" value="0"></label>
+      <label>Rifila sinistra<span class="u"></span> <input name="trim_left" type="number" step="0.5" value="0"></label>
+      <label>Rifila destra<span class="u"></span> <input name="trim_right" type="number" step="0.5" value="0"></label>
+      <label>Rifila alto<span class="u"></span> <input name="trim_top" type="number" step="0.5" value="0"></label>
+      <label>Rifila basso<span class="u"></span> <input name="trim_bottom" type="number" step="0.5" value="0"></label>
+      <label>Sposta X<span class="u"></span> <input name="shift_x" type="number" step="0.5" value="0"></label>
+      <label>Sposta Y (su +)<span class="u"></span> <input name="shift_y" type="number" step="0.5" value="0"></label>
+      <label>Nuova L (0 = no)<span class="u"></span> <input name="resize_w" type="number" step="0.5" value="0"></label>
+      <label>Nuova H (0 = no)<span class="u"></span> <input name="resize_h" type="number" step="0.5" value="0"></label>
       </details>
       <details><summary>Testo e numeri (Bates)</summary>
       <label>Testo <input name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
       <label>Pagine <input name="stamp_pages" placeholder="tutte"></label>
-      <label>X mm <input name="stamp_x" type="number" step="any" value="5"></label>
-      <label>Y mm <input name="stamp_y" type="number" step="any" value="5"></label>
+      <label>X<span class="u"></span> <input name="stamp_x" type="number" step="any" value="5"></label>
+      <label>Y<span class="u"></span> <input name="stamp_y" type="number" step="any" value="5"></label>
       <label>Dimensione (pt) <input name="stamp_size" type="number" step="any" value="9"></label>
       <label>Font <select name="stamp_font"></select></label>
       <label><<numero>> da <input name="stamp_start" type="number" step="1" value="1"></label>
@@ -166,16 +173,16 @@
       </details>
       <details><summary>Mascheratura (nastro bianco)</summary>
       <label>Pagine <input name="mask_pages" placeholder="tutte"></label>
-      <label>X mm <input name="mask_x" type="number" step="any" value="0"></label>
-      <label>Y mm <input name="mask_y" type="number" step="any" value="0"></label>
-      <label>Larghezza <input name="mask_w" type="number" step="any" value="0"></label>
-      <label>Altezza <input name="mask_h" type="number" step="any" value="0"></label>
+      <label>X<span class="u"></span> <input name="mask_x" type="number" step="any" value="0"></label>
+      <label>Y<span class="u"></span> <input name="mask_y" type="number" step="any" value="0"></label>
+      <label>Larghezza<span class="u"></span> <input name="mask_w" type="number" step="any" value="0"></label>
+      <label>Altezza<span class="u"></span> <input name="mask_h" type="number" step="any" value="0"></label>
       </details>
       <details><summary>Sovrapponi PDF</summary>
       <label>File <select name="overlay_id"></select></label>
       <label>Su pagine <input name="overlay_pages" placeholder="tutte"></label>
-      <label>X mm <input name="overlay_x" type="number" step="any" value="0"></label>
-      <label>Y mm <input name="overlay_y" type="number" step="any" value="0"></label>
+      <label>X<span class="u"></span> <input name="overlay_x" type="number" step="any" value="0"></label>
+      <label>Y<span class="u"></span> <input name="overlay_y" type="number" step="any" value="0"></label>
       <label>Scala <input name="overlay_scale" type="number" step="0.05" value="1"></label>
       </details>
       <button class="primary">Genera PDF imposto</button>
@@ -250,16 +257,27 @@
 </dialog>
 <dialog id="impbleeddlg">
   <h2>Abbondanze</h2>
-  <label>Misura mm <input name="bmm" type="number" step="0.5" min="0" max="20" value="3"></label>
+  <label>Misura<span class="u"></span> <input name="bmm" type="number" step="0.5" min="0" max="20" value="3"></label>
   <label>Metodo <select name="bmethod"><option value="existing">Già nel PDF (solo rifilo)</option>
     <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
   <p class="hint">Si applica a tutte le pagine del lavoro.</p>
   <div class="dlg-f"><button id="impbleedcancel">Annulla</button><button id="impbleedok" class="primary">Applica</button></div>
 </dialog>
+<dialog id="prefsdlg">
+  <h2>Preferenze</h2>
+  <label>Lingua <select name="lang"><option value="it">Italiano</option><option value="en">English</option>
+    <option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
+  <label>Unità di misura <select name="units"><option value="mm">Sistema metrico (mm)</option><option value="in">Pollici (in)</option></select></label>
+  <label>Formati carta <select name="paper"><option value="eu">Europei (A4, A3, SRA3…)</option><option value="us">Inglesi (Letter, Legal, Tabloid…)</option></select></label>
+  <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
+  <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
+  <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
+</dialog>
 <div id="toast" hidden></div>
 <script src="/static/app.js"></script>
 <script src="/static/impose.js"></script>
 <script src="/static/project.js"></script>
+<script src="/static/i18n.js"></script>
 <script src="/static/wizard.js"></script>
 </body>
 </html>

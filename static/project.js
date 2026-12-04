@@ -8,7 +8,7 @@ function projectState() {
   const fields = {};
   for (const el of form.elements) {
     if (!el.name) continue;
-    fields[el.name] = el.type === "checkbox" ? el.checked : el.value;
+    fields[el.name] = el.type === "checkbox" ? el.checked : LENGTH.has(el.name) ? toMm(el.value) : el.value; // misure sempre in mm
   }
   for (const n of ["input_id", "overlay_id"]) fields[n] = fields[n] ? { $asset: fields[n] } : "";
   return {
@@ -30,11 +30,11 @@ async function restoreProject(p) {
   for (const [name, v] of Object.entries(p.impose?.fields || {})) {
     const el = form.elements[name];
     if (!el) continue;
-    if (el.type === "checkbox") el.checked = !!v; else el.value = idOf(v);
+    if (el.type === "checkbox") el.checked = !!v; else el.value = LENGTH.has(name) ? fromMm(v) : idOf(v);
   }
   imp.ops = (p.impose?.ops || []).map(o => (o.op === "insert" ? { ...o, input_id: idOf(o.input_id) } : o));
   imp.redo = [];
-  modeFields();
+  syncPreset();
   $("#wizard").hidden = true;
   const editor = state.pdf && state.data;
   view(p.view === "impose" || !editor ? "impose" : "vdp");

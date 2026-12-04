@@ -178,10 +178,12 @@ async function start() {
   // desktop di prova senza credenziali: un solo utente locale, niente inviti né uscita
   for (const id of ["#logout", "#wz-logout"]) $(id).hidden = !!desk?.auto;
   $("#invite").hidden = state.me.role !== "owner" || !!desk?.auto;
-  $("#fontbtn").hidden = state.me.role !== "owner";
+  $("#fontrow").hidden = state.me.role !== "owner";
   quota(); loadJobs();
   fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
+  await loadPrefs();
   await Promise.all([loadTemplates(), loadAssets()]);
+  updateButtons();
   openWizard();
 }
 $("#up-font").onchange = async e => {
@@ -206,7 +208,7 @@ function quota() {
   $("#quota").textContent = `${m.name} · ${m.used_pages}/${m.month_pages} pagine · ${Math.round(m.used_storage / 1048576)} MB`;
 }
 
-for (const kind of ["pdf", "data", "images"]) {
+for (const kind of ["data", "images"]) {
   $("#up-" + kind).onchange = async e => {
     const f = new FormData();
     if (!e.target.files[0]) return;

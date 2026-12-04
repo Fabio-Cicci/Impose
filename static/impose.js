@@ -2,15 +2,48 @@
 const imp = { ops: [], redo: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0 };
 const form = $("#impose");
 const val = name => form.elements[name].value;
-const num = name => Number(val(name)) || 0;
+// le misure sono mostrate in mm o pollici secondo le preferenze, ma al motore arrivano sempre in mm
+const LENGTH = new Set(["sheet_w", "sheet_h", "gap", "creep", "overlap", "margin", "bleed", "mark_length", "mark_offset",
+  "trim_left", "trim_right", "trim_top", "trim_bottom", "shift_x", "shift_y", "resize_w", "resize_h",
+  "stamp_x", "stamp_y", "mask_x", "mask_y", "mask_w", "mask_h", "overlay_x", "overlay_y"]);
+const toMm = v => (prefs.units === "in" ? Number(v) * 25.4 : Number(v));
+const fromMm = mm => String(prefs.units === "in" ? Math.round(mm / 25.4 * 1000) / 1000 : Math.round(mm * 100) / 100);
+const unit = () => (prefs.units === "in" ? "in" : "mm");
+const fmt = mm => (prefs.units === "in" ? (mm / 25.4).toFixed(2) : mm.toFixed(1));
+const num = name => (Number(val(name)) || 0) * (LENGTH.has(name) && prefs.units === "in" ? 25.4 : 1);
+for (const n of LENGTH) form.elements[n].step = "any";
 
-const SHEETS = { "320x450": "SRA3 verticale", "450x320": "SRA3 orizzontale", "297x420": "A3 verticale",
-  "420x297": "A3 orizzontale", "330x488": "13×19\" verticale", "210x297": "A4 verticale", "": "Personalizzato" };
-form.elements.preset.replaceChildren(...Object.entries(SHEETS).map(([v, t]) => h("option", { value: v }, t)));
-form.elements.preset.onchange = () => {
-  const [w, hh] = val("preset").split("x");
-  if (hh) { form.elements.sheet_w.value = w; form.elements.sheet_h.value = hh; changed(); }
+// formati foglio (mm, in verticale) per le stampanti digitali; l'elenco dipende dalle preferenze
+const PAPER = {
+  eu: { A5: [148, 210], A4: [210, 297], A3: [297, 420], SRA4: [225, 320], SRA3: [320, 450], "13×19\"": [330.2, 482.6],
+    "12×18\"": [304.8, 457.2], "35×50 cm": [350, 500] },
+  us: { Letter: [215.9, 279.4], Legal: [215.9, 355.6], "Tabloid 11×17\"": [279.4, 431.8], "12×18\"": [304.8, 457.2], "13×19\"": [330.2, 482.6] },
 };
+const CUSTOM = "custom";
+const formats = () => PAPER[prefs.paper] || PAPER.eu;
+function fillFormats() {
+  form.elements.preset.replaceChildren(...Object.keys(formats()).map(k => h("option", { value: k }, k)),
+    h("option", { value: CUSTOM }, t("F.to personalizzato")));
+  syncPreset();
+}
+// dalle misure scritte risale al formato (e all'orientamento); se non ne esiste uno, "personalizzato"
+function syncPreset() {
+  const w = num("sheet_w"), hh = num("sheet_h");
+  let hit = null;
+  for (const [k, [a, b]] of Object.entries(formats()))
+    for (const [pw, ph, o] of [[a, b, "v"], [b, a, "o"]]) if (Math.abs(w - pw) < 1 && Math.abs(hh - ph) < 1) hit ||= [k, o];
+  form.elements.preset.value = hit ? hit[0] : CUSTOM;
+  if (hit) form.elements.orient.value = hit[1];
+  modeFields();
+}
+function applyPreset() {
+  const d = formats()[val("preset")];
+  if (!d) return;
+  const [a, b] = val("orient") === "o" ? [d[1], d[0]] : d;
+  form.elements.sheet_w.value = fromMm(a); form.elements.sheet_h.value = fromMm(b);
+}
+form.elements.preset.onchange = () => { applyPreset(); modeFields(); changed(); };
+form.elements.orient.onchange = () => { applyPreset(); changed(); };
 
 function params() {
   const p = { ops: imp.ops };
@@ -37,13 +70,39 @@ function fillFiles(assets) {
       ...files.map(a => h("option", { value: a.id }, a.name)));
     if (files.some(a => a.id === keep) || (empty && !keep)) s.value = keep;
   }
+  const sel = form.elements.input_id;
+  if (!sel.value && files.length) sel.value = files.find(a => a.kind === "pdf")?.id || files[0].id;
+  $("#pdfname").textContent = sel.selectedOptions[0]?.textContent || t("nessun file");
+  $("#pdfname").title = $("#pdfname").textContent;
+  updateButtons();
   if (!imp.info && !$("#iview").hidden) changed();
 }
+// Salva e Chiudi restano grigi finché non c'è un lavoro aperto
+function updateButtons() {
+  const open = !!(state.pdf || state.jobIds.length || form.elements.input_id.value);
+  for (const id of ["#saveproject", "#closejob"]) $(id).disabled = !open;
+}
+// "Cambia": carica un altro PDF e lo sceglie per l'impose, senza menu con l'elenco dei file
+$("#up-impdf").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const f = new FormData();
+  f.append("file", file);
+  try {
+    const a = await uploadPdf(f);
+    await loadAssets();
+    form.elements.input_id.value = a.id;
+    Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
+    fillFiles(known); changed();
+  } catch (err) { toast(err); }
+};
 
 function resetImpose() {
   Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
   imp.selected.clear();
   $("#sheet").hidden = true;
+  $("#bignum").replaceChildren(); $("#bleedmap").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
 }
 
@@ -51,7 +110,7 @@ let timer;
 function changed() { clearTimeout(timer); timer = setTimeout(update, 400); }
 form.onchange = e => {
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
-  if (e.target.name === "sheet_w" || e.target.name === "sheet_h") form.elements.preset.value = "";
+  if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
   changed();
 };
 
@@ -101,28 +160,32 @@ async function thumbs() {
   if (token !== imp.thumbToken) return;
   Object.assign(imp, { total: r.total, start: r.start });
   for (const g of GRIDS) $(g).replaceChildren(...r.thumbs.map((png, k) => tile(png, r.start + k)));
-  $("#thumbinfo").textContent = `${r.start}-${r.start + r.thumbs.length - 1} di ${r.total}`;
+  $("#thumbinfo").textContent = `${r.start}-${r.start + r.thumbs.length - 1} ${t("di")} ${r.total}`;
   paintSelection();
 }
 async function sheet() {
   const token = ++imp.token;
-  $("#sheetinfo").textContent = "Aggiorno…";
+  $("#sheetinfo").textContent = t("Aggiorno…");
   try {
     const r = await api("impose/preview", request({ side: imp.side }));
     if (token !== imp.token) return;
     Object.assign(imp, { side: r.side, sides: r.sides, info: r });
     $("#sheet").src = "data:image/png;base64," + r.png;
-    $("#sheet").hidden = false;
-    const face = r.duplex ? `foglio ${Math.ceil(r.side / 2)} ${r.side % 2 ? "fronte" : "retro"}` : `foglio ${r.side}`;
-    $("#sheetinfo").textContent = `Facciata ${r.side}/${r.sides} · ${face} · ${r.pages} pagine ${r.w.toFixed(1)}×${r.h.toFixed(1)} mm`;
+    showSheet();
+    const face = r.duplex ? `${t("foglio")} ${Math.ceil(r.side / 2)} ${r.side % 2 ? t("fronte") : t("retro")}` : `${t("foglio")} ${r.side}`;
+    $("#sheetinfo").textContent = `${t("Facciata")} ${r.side}/${r.sides} · ${face} · ${r.pages} ${t("pagine")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}`;
+    drawBleedMap();
     $("#warnings").textContent = r.warnings.join("\n");
   } catch (e) {
     if (token !== imp.token) return;
-    $("#sheet").hidden = true; $("#sheetinfo").textContent = ""; $("#warnings").textContent = e.message;
+    imp.info = null; $("#sheet").hidden = true; $("#sheetinfo").textContent = ""; $("#warnings").textContent = e.message;
   }
 }
 function modeFields() {
-  for (const el of form.querySelectorAll("[data-modes]")) el.hidden = !el.dataset.modes.split(" ").includes(val("mode"));
+  const custom = val("preset") === CUSTOM;
+  for (const el of form.querySelectorAll("[data-modes]")) {
+    el.hidden = !el.dataset.modes.split(" ").includes(val("mode")) || ("custom" in el.dataset && !custom) || ("nocustom" in el.dataset && custom);
+  }
 }
 
 function ranges(set) {
@@ -139,16 +202,16 @@ function listOps() {
   $("#ops").replaceChildren(...imp.ops.map((o, i) => {
     const del = h("button", { type: "button", title: "Rimuovi" }, "×");
     del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
-    const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `in posizione ${o.at}`
-      : o.op === "rotate" ? `${o.angle}° ${o.pages || "tutte"}` : o.op === "move" ? `${o.pages} → prima di ${o.at}` : o.pages || "tutte";
-    return h("li", {}, `${NAMES[o.op]} ${detail} `, del);
+    const detail = o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
+      : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}` : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
+    return h("li", {}, `${t(NAMES[o.op])} ${detail} `, del);
   }));
 }
 for (const b of document.querySelectorAll("[data-op]")) {
   b.onclick = () => {
-    if (!val("input_id")) return toast("Scegli un PDF");
+    if (!val("input_id")) return toast(t("Scegli un PDF"));
     const op = b.dataset.op, pages = $("#range").value.trim(), at = Number($("#at").value) || 1;
-    if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast("Seleziona o scrivi le pagine");
+    if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast(t("Seleziona o scrivi le pagine"));
     const o = { op, pages, at, count: Number($("#count").value) || 1 };
     if (op === "insert_blank") o.pages = "";
     if (op === "rotate") o.angle = Number($("#angle").value);
@@ -165,13 +228,50 @@ function redo() { if (imp.redo.length) imp.ops.push(imp.redo.pop()); imp.selecte
 $("#undo").onclick = undo;
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
+// Anteprima spenta: solo il numero della facciata, in grande, senza immagini
+function showSheet() {
+  const on = $("#ipreview").classList.contains("on");
+  $("#sheet").hidden = !on || !imp.info;
+  $("#bignum").hidden = on || !imp.info;
+  $("#bignum").textContent = imp.side;
+}
+$("#ipreview").onclick = e => {
+  const on = e.currentTarget.classList.toggle("on");
+  e.currentTarget.setAttribute("aria-pressed", on);
+  showSheet();
+};
+// Mappa dell'abbondanza: la pagina rifilata, la zona di abbondanza e l'area dei segni, in scala
+function drawBleedMap() {
+  const box = $("#bleedmap"), r = imp.info, on = $("#ibleedmap").classList.contains("on");
+  box.hidden = !on || !r;
+  if (box.hidden) return;
+  const bleed = num("bleed"), marks = form.elements.marks.checked ? num("mark_offset") + num("mark_length") : 0;
+  const reach = Math.max(bleed, marks), W = r.w + 2 * reach, H = r.h + 2 * reach;
+  const NS = "http://www.w3.org/2000/svg", k = 220 / Math.max(W, H);
+  const el = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [n, v] of Object.entries(a)) e.setAttribute(n, v); return e; };
+  const svg = el("svg", { width: W * k, height: H * k, viewBox: `0 0 ${W} ${H}`, role: "img" });
+  if (marks) svg.append(el("rect", { x: reach - marks, y: reach - marks, width: r.w + 2 * marks, height: r.h + 2 * marks, class: "bm-marks" }));
+  const gen = val("bleed_mode") !== "existing";
+  if (bleed) svg.append(el("rect", { x: reach - bleed, y: reach - bleed, width: r.w + 2 * bleed, height: r.h + 2 * bleed, class: "bm-bleed" }));
+  svg.append(el("rect", { x: reach, y: reach, width: r.w, height: r.h, class: "bm-page" }));
+  const legend = h("ul", {},
+    h("li", { className: "bm-page" }, `${t("Pagina rifilata")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}`),
+    h("li", { className: "bm-bleed" }, bleed ? `${t("Abbondanza")} ${fmt(bleed)} ${unit()} · ${gen ? t("generata dal programma") : t("già nel PDF")}` : t("Nessuna abbondanza")),
+    h("li", { className: "bm-marks" }, marks ? `${t("Segni di taglio")}: ${fmt(marks)} ${unit()} ${t("oltre il rifilo")}` : t("Segni di taglio spenti")));
+  box.replaceChildren(svg, legend);
+}
+$("#ibleedmap").onclick = e => {
+  const on = e.currentTarget.classList.toggle("on");
+  e.currentTarget.setAttribute("aria-pressed", on);
+  drawBleedMap();
+};
 const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); };
 $("#prev").onclick = () => go(imp.side - 1);
 $("#next").onclick = () => go(imp.side + 1);
 $("#sideno").onchange = e => go(Number(e.target.value));
 
 $("#fill").onclick = () => {
-  if (!imp.info) return toast("Attendi l'anteprima");
+  if (!imp.info) return toast(t("Attendi l'anteprima"));
   const reach = Math.max(num("bleed"), form.elements.marks.checked ? num("mark_offset") + num("mark_length") : 0);
   const fit = (sheetSize, page) => Math.max(1, Math.min(50, Math.floor((sheetSize - 2 * reach + num("gap") + 0.01) / (page + num("gap")))));
   form.elements.cols.value = fit(num("sheet_w"), imp.info.w);
@@ -188,7 +288,7 @@ $("#savepreset").onclick = async () => {
   const name = await ask("Nome della sequenza");
   if (!name) return;
   const fields = Object.fromEntries([...form.elements].filter(e => e.name && !e.name.endsWith("_id"))
-    .map(e => [e.name, e.type === "checkbox" ? e.checked : e.value]));
+    .map(e => [e.name, e.type === "checkbox" ? e.checked : LENGTH.has(e.name) ? toMm(e.value) : e.value]));
   // le operazioni legate a un file specifico non sono riutilizzabili
   try { localStorage.setItem("vdp-presets", JSON.stringify({ ...presets(), [name]: { fields, ops: imp.ops.filter(o => o.op !== "insert") } })); }
   catch { return toast("Salvataggio non disponibile in questo browser"); }
@@ -199,15 +299,16 @@ $("#presets").onchange = e => {
   if (!p) return;
   for (const [k, v] of Object.entries(p.fields)) {
     const f = form.elements[k];
-    if (f) f.type === "checkbox" ? (f.checked = v) : (f.value = v);
+    if (f) f.type === "checkbox" ? (f.checked = v) : (f.value = LENGTH.has(k) ? fromMm(v) : v);
   }
+  syncPreset();
   imp.ops = structuredClone(p.ops);
   changed();
 };
 
 form.onsubmit = async e => {
   e.preventDefault();
-  if (!val("input_id")) return toast("Scegli un PDF");
+  if (!val("input_id")) return toast(t("Scegli un PDF"));
   queued(await api("jobs", request({ kind: "impose" })));
 };
 function view(name) {
@@ -218,7 +319,6 @@ function view(name) {
     const el = $(s).closest("label") || $(s);
     el.hidden = name === "impose";
   }
-  $("#pdfbtn").hidden = name !== "impose"; // nell'editor il PDF si sceglie con "Nuovo lavoro"
   if (name === "impose") changed();
 }
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => view(b.dataset.view);
@@ -228,14 +328,14 @@ listPresets(); modeFields();
 const sortdlg = $("#sortdlg"), bleeddlg = $("#impbleeddlg");
 let sortSnapshot = null;
 $("#sortopen").onclick = () => {
-  if (!val("input_id")) return toast("Scegli un PDF");
+  if (!val("input_id")) return toast(t("Scegli un PDF"));
   sortSnapshot = structuredClone(imp.ops);
   sortdlg.showModal();
   thumbs();
 };
 for (const b of document.querySelectorAll("[data-sort]")) b.onclick = () => {
   const op = b.dataset.sort, sel = ranges(imp.selected);
-  if (!sel && op !== "reverse") return toast("Seleziona le pagine");
+  if (!sel && op !== "reverse") return toast(t("Seleziona le pagine"));
   $("#range").value = sel;
   if (op === "rotate") $("#angle").value = "180";
   if (op === "insert_blank") $("#at").value = Math.min(...imp.selected) || 1;
