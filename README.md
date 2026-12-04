@@ -75,3 +75,12 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 - Lanciatore: `app/desktop.py` (pywebview). Primo avvio: creazione dell'account titolare dalla schermata di accesso.
 - Build: `python packaging/build_desktop.py` su macOS per macOS, su Windows per Windows (PyInstaller non fa cross-compile).
 - Test: `DB_BACKEND=sqlite sh tests/run.sh` include `tests/desktop_smoke.py`.
+
+## Licenza
+
+Copyright (c) 2026 Fabio Cicci. **Tutti i diritti riservati.** Il codice è pubblico solo per consultazione:
+copia, modifica, distribuzione e uso richiedono l'autorizzazione scritta del titolare. Testo completo in [LICENSE](LICENSE).
+
+Componenti di terze parti, ciascuno con la propria licenza: font in `fonts-ofl/` (SIL OFL 1.1), ReportLab (BSD),
+pikepdf (MPL 2.0), qpdf e OpenSSL (Apache 2.0), PDFium/pypdfium2 (BSD/Apache 2.0), Starlette e Uvicorn (BSD),
+pywebview (BSD), PyInstaller (GPL con eccezione per i programmi compilati).
