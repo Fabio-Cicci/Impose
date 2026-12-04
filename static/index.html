@@ -42,6 +42,7 @@
     <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
     <button id="save" class="wr multi">Salva modello</button>
     <button id="generate" class="primary wr">Genera PDF</button>
+    <button id="toimpose" class="wr" title="Genera il PDF dei dati variabili e aprilo in Impose">Genera e imponi →</button>
     <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
     <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
     <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
@@ -201,6 +202,11 @@
     </section>
   </div>
 </div>
+<!-- domande e conferme: prompt()/confirm() non sono disponibili nella webview dell'app desktop (WKWebView) -->
+<dialog id="askdlg"><form method="dialog">
+  <p></p><input autocomplete="off">
+  <div class="row end"><button value="ok" class="primary">OK</button><button value="no" formnovalidate>Annulla</button></div>
+</form></dialog>
 <dialog id="sortdlg" class="wide">
   <h2>Ordina pagine</h2>
   <div class="dlg-tools">

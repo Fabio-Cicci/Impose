@@ -88,7 +88,7 @@ $("#wz-nodata").onsubmit = async e => {
   loadAssets(); openJob();
 };
 $("#copies").onclick = async () => {
-  const n = Number(prompt("Numero di copie", state.data.meta.records));
+  const n = Number(await ask("Numero di copie", state.data.meta.records, { type: "number" }));
   if (!Number.isInteger(n) || n < 1) return;
   state.data = await uploadCopies(n);
   $("#record").value = 1;

@@ -55,7 +55,7 @@ async function saveProject() {
 
 async function openProject() {
   if (!desk()) return toast("Apertura dei lavori disponibile nell'app desktop");
-  if ((state.pdf || state.jobIds.length) && !confirm("Aprire un altro lavoro? Quello aperto verrà chiuso e i PDF non esportati andranno persi.")) return;
+  if ((state.pdf || state.jobIds.length) && !(await askYes("Aprire un altro lavoro? Quello aperto verrà chiuso e i PDF non esportati andranno persi."))) return;
   const picked = await desk().pick_project(); // prima la scelta: annullando, il lavoro aperto resta com'è
   if (!picked.path) return;
   await api("desktop/close", {});

@@ -11,6 +11,19 @@ function h(tag, props = {}, ...kids) {
   e.append(...kids);
   return e;
 }
+// Sostituti di prompt() e confirm(): stessa finestra dell'app su server e desktop
+function ask(message, value = "", { type = "text", input = true } = {}) {
+  const d = $("#askdlg"), i = d.querySelector("input");
+  d.querySelector("p").textContent = message;
+  i.hidden = !input; i.type = type; i.value = value;
+  d.returnValue = "";
+  return new Promise(resolve => {
+    d.onclose = () => resolve(d.returnValue === "ok" ? (input ? i.value : true) : null);
+    d.showModal();
+    if (input) i.select();
+  });
+}
+const askYes = async message => (await ask(message, "", { input: false })) === true;
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg; t.hidden = false;
@@ -167,7 +180,7 @@ async function uploadPdf(f) {
     try { return await api("upload/pdf", f); }
     catch (err) {
       if (!/protetto/.test(err.message) || i === 2) throw err;
-      pw = prompt("PDF protetto da password. Inserisci la password:") ?? "";
+      pw = (await ask("PDF protetto da password. Inserisci la password:", "", { type: "password" })) ?? "";
       if (!pw) throw err;
     }
   }
@@ -356,11 +369,30 @@ $("#preview").onclick = async () => {
   $("#layer").hidden = true; $("#edit").hidden = false;
 };
 $("#generate").onclick = async () => queued(await api("jobs", payload()));
+// Genera e imponi: il PDF dei dati variabili, appena pronto, diventa il PDF da imporre
+$("#toimpose").onclick = async () => {
+  const { id } = await api("jobs", payload());
+  state.jobIds.push(id);
+  loadJobs();
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1000));
+    const j = (await api("jobs")).find(x => x.id === id);
+    if (!j || j.status === "failed") return toast(j?.error || "Generazione non riuscita");
+    if (j.status === "done" && j.output_id) {
+      await loadAssets();
+      form.elements.input_id.value = j.output_id;
+      imp.ops = []; imp.redo = [];
+      view("impose");
+      return toast("PDF dei dati variabili pronto: definisci l'impose");
+    }
+    toast(`Generazione dei dati variabili: ${Math.round(100 * j.done / j.pages)}%`);
+  }
+};
 function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
 
 $("#save").onclick = async () => {
   if (!state.pdf) return toast("Carica un PDF");
-  const name = prompt("Nome del modello");
+  const name = await ask("Nome del modello");
   if (name) { await api("templates", { name, pdf_id: state.pdf.id, spec: { elements: state.elements } }); loadTemplates(); }
 };
 let saved = [], known = [];
@@ -420,10 +452,10 @@ async function refresh() { loadJobs(); state.me = await api("me"); quota(); }
 setInterval(() => !$("#app").hidden && !document.hidden && loadJobs(), 3000);
 
 $("#invite").onclick = async () => {
-  const email = prompt("Email da invitare");
+  const email = await ask("Email da invitare", "", { type: "email" });
   if (!email) return;
   const { token } = await api("invites", { email });
-  prompt("Copia e invia questo link (valido 7 giorni)", `${location.origin}/#invite=${token}`);
+  await ask("Copia e invia questo link (valido 7 giorni)", `${location.origin}/#invite=${token}`);
 };
 $("#logout").onclick = async () => { await api("logout", {}); showAuth(); };
 
@@ -448,7 +480,7 @@ $("#savepdf").onclick = async () => {
 };
 // Chiudi: un solo lavoro in memoria. Nel desktop cancella i file del lavoro; sul server azzera solo la vista
 async function closeWork() {
-  if ((state.pdf || state.jobIds.length) && !confirm("Chiudere il lavoro? I PDF non salvati andranno persi.")) return;
+  if ((state.pdf || state.jobIds.length) && !(await askYes("Chiudere il lavoro? I PDF non esportati andranno persi."))) return;
   if (isDesk) await api("desktop/close", {});
   Object.assign(state, { pdf: null, data: null, images: null, elements: [], selected: null, jobIds: [] });
   resetImpose();

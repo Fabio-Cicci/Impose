@@ -192,3 +192,7 @@ button.link { background: none; border: 0; padding: 0 4px; cursor: pointer; font
 #copies { margin: 0 0 10px }
 /* Apri/Salva lavoro: solo nell'app desktop (dialoghi di sistema) */
 body:not(.desk) .deskonly { display: none !important; }
+#askdlg { min-width: 360px }
+#askdlg p { margin: 0 0 12px }
+#askdlg input { width: 100%; margin-bottom: 14px }
+#askdlg .row.end { justify-content: flex-end; gap: 8px }

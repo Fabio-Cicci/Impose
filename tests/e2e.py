@@ -119,8 +119,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     page.screenshot(path=str(out / "testo-abbondanze.png"))
     page.click("#edit")
-    page.once("dialog", lambda d: d.accept("Modello à €"))  # accenti ed euro fino al database
     page.click("#save")
+    page.fill("#askdlg input", "Modello à €")  # accenti ed euro fino al database
+    page.click("#askdlg [value=ok]")
     expect(page.locator("#tpl")).to_contain_text("Modello à €")
     # nuovo lavoro dal modello salvato; annullando si torna a quello aperto
     page.click("[data-view=vdp]")

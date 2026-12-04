@@ -184,8 +184,8 @@ function presets() { try { return JSON.parse(localStorage.getItem("vdp-presets")
 function listPresets() {
   $("#presets").replaceChildren(h("option", { value: "" }, "Sequenze salvate"), ...Object.keys(presets()).map(n => h("option", { value: n }, n)));
 }
-$("#savepreset").onclick = () => {
-  const name = prompt("Nome della sequenza");
+$("#savepreset").onclick = async () => {
+  const name = await ask("Nome della sequenza");
   if (!name) return;
   const fields = Object.fromEntries([...form.elements].filter(e => e.name && !e.name.endsWith("_id"))
     .map(e => [e.name, e.type === "checkbox" ? e.checked : e.value]));
@@ -214,7 +214,7 @@ function view(name) {
   $("#iview").hidden = name !== "impose";
   for (const s of ["#left", "#main", "#right"]) $(s).hidden = name === "impose";
   for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("primary", b.dataset.view === name);
-  for (const s of ["#save", "#generate", "#tpl", "#up-data", "#up-images"]) {
+  for (const s of ["#save", "#generate", "#toimpose", "#tpl", "#up-data", "#up-images"]) {
     const el = $(s).closest("label") || $(s);
     el.hidden = name === "impose";
   }
