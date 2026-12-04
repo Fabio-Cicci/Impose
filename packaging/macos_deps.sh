@@ -43,11 +43,11 @@ cmake --install "$SRC/qpdf-build" --component dev
 
 NO_BINARY=pikepdf
 if [ "$ARCH" = x86_64 ]; then
-# OpenSSL LTS statico, collegato dentro cryptography
+# OpenSSL LTS statico, collegato dentro cryptography; no-module: provider legacy interno, niente avviso all'avvio
 fetch https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz \
   809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 (cd "$SRC/openssl-3.5.10" \
-  && ./Configure darwin64-x86_64-cc no-shared no-tests no-docs --prefix="$PREFIX/openssl" --libdir=lib \
+  && ./Configure darwin64-x86_64-cc no-shared no-module no-tests no-docs --prefix="$PREFIX/openssl" --libdir=lib \
        -mmacosx-version-min="$TARGET" \
   && make -j "$JOBS" && make install_sw)
 NO_BINARY=pikepdf,cryptography
