@@ -4,6 +4,7 @@ Attiva solo con DESKTOP_TOKEN impostato (dal lanciatore). Il server SaaS non la 
 """
 import hmac
 import json
+import re
 import os
 import secrets
 import uuid
@@ -221,6 +222,8 @@ async def prefs(request: Request):
         try:
             b = await request.json()
             cur.update({k: b[k] for k in PREFS if k in b and b[k] in PREFS[k]})
+            if isinstance(b.get("icc"), str) and re.fullmatch(r"auto|srgb|[0-9a-f]{32}", b["icc"]):
+                cur["icc"] = b["icc"]
             if "bleed" in b and isinstance(b["bleed"], (int, float)) and not isinstance(b["bleed"], bool) \
                     and 0 <= b["bleed"] <= BLEED_MAX:
                 cur["bleed"] = float(b["bleed"])  # sempre in mm: la conversione in pollici è dell'interfaccia
@@ -228,7 +231,8 @@ async def prefs(request: Request):
             f.write_text(json.dumps(cur))
         except (ValueError, TypeError, OSError):
             return JSONResponse({"error": "Richiesta non valida"}, 400)
-    return JSONResponse({**{k: cur.get(k, v[0]) for k, v in PREFS.items()}, "bleed": cur.get("bleed", 0.0)})
+    return JSONResponse({**{k: cur.get(k, v[0]) for k, v in PREFS.items()}, "bleed": cur.get("bleed", 0.0),
+                         "icc": cur.get("icc", "auto")})
 
 
 def routes() -> list[Route]:

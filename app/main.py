@@ -22,7 +22,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, data, db, desktop_gate, engine, license_server, mailer, pagetools, storage
+from . import auth, data, db, desktop_gate, engine, license_server, mailer, pagetools, storage, vt
 from .impose import Impose, Layout, impose
 from .pages import sequence
 
@@ -389,6 +389,139 @@ async def split(request):
     return JSONResponse({"parts": out})
 
 
+def vt_origin(t, output_id):
+    """Se l'output deriva da dati variabili: (lavoro vdp, lavoro impose o None). Altrimenti errore."""
+    out = as_uuid(output_id)
+    with db.tx("API", t) as q:
+        job = q("SELECT * FROM jobs WHERE output_id=%s", (out,))
+        if not job:
+            fail("Lavoro non trovato", 404)
+        job = job[0]
+        if job["kind"] == "vdp":
+            return job, None
+        vdp = q("SELECT * FROM jobs WHERE kind='vdp' AND output_id=%s", (str(job["input_id"]),))
+    if not vdp:
+        fail("Il PDF/VT è disponibile solo per documenti creati con dati variabili", 409)
+    return vdp[0], job
+
+
+def vt_columns(t, vdp):
+    """Colonne e numero di record dei dati; None se il file dei dati è scaduto."""
+    try:
+        a = asset(t, vdp["data_id"], "data")
+    except HTTPException:
+        return None, None
+    cols, rows = data.read_table(Path(a["path"]).read_bytes(), a["name"])
+    return cols, rows
+
+
+@private
+async def vt_info(request):
+    t = request.state.tenant
+    out = request.query_params.get("asset")
+    try:
+        vdp, imp = vt_origin(t, out)
+    except HTTPException as e:
+        if e.status_code == 409:
+            return JSONResponse({"eligible": False})
+        raise
+    cols, rows = await run_in_threadpool(vt_columns, t, vdp)
+    src = asset(t, vdp["input_id"], "pdf", "output")
+    intent = await run_in_threadpool(vt.source_intent, Path(src["path"]))
+    return JSONResponse({
+        "eligible": True, "imposed": bool(imp), "columns": cols or [], "data_ok": cols is not None,
+        "records": len(rows) if rows is not None else None,
+        "source_profile": intent[2] if intent else None, "profiles": vt.list_profiles(t),
+    })
+
+
+@private
+async def vt_export(request):
+    t = request.state.tenant
+    b = await body(request)
+    vdp, imp = vt_origin(t, b.get("asset"))
+    out_asset = asset(t, b.get("asset"), "output")
+    cols, rows = await run_in_threadpool(vt_columns, t, vdp)
+    chosen = [c for c in (b.get("columns") or []) if isinstance(c, str)][: vt.MAX_COLUMNS]
+    choice = str(b.get("profile") or "auto")
+    src = asset(t, vdp["input_id"], "pdf", "output")
+    if rows is None:
+        fail("I dati di origine non sono più disponibili: genera di nuovo il PDF")
+    records = len(rows)
+    per_record = vdp["pages"] // records
+
+    def run():
+        if choice == "auto":
+            found = vt.source_intent(Path(src["path"]))
+            icc, cid, cond = found if found else (*vt.load_profile(t, "srgb"),)
+        else:
+            icc, cid, cond = vt.load_profile(t, choice)
+        used: set = set()
+        keys = {c: vt.key_name(c, used) for c in chosen if c in cols}
+        idx = [cols.index(c) for c in keys]
+
+        def record_dpm(r):
+            return {"Record": r + 1, **{keys[c]: rows[r][i] for c, i in zip(keys, idx)}}
+
+        leaves = []
+        if imp:
+            params = Impose.model_validate(imp["params"])
+            paths = {"": Path(asset(t, imp["input_id"], "pdf", "output")["path"])}
+            for aid in {o.input_id for o in params.ops if o.op == "insert"} | {o.input_id for o in params.overlays}:
+                paths[aid] = Path(asset(t, aid, "pdf", "output")["path"])
+            sides = vt.impose_records(paths.__getitem__, params, per_record)
+            for k, recs in enumerate(sides):
+                dpm = {"Sheet": k + 1}
+                if recs:
+                    dpm.update({"RecordFrom": recs[0] + 1, "RecordTo": recs[-1] + 1})
+                    if len(recs) == 1:
+                        dpm.update(record_dpm(recs[0]))
+                leaves.append({"start": k, "end": k, "dpm": dpm})
+        else:
+            for r in range(records):
+                leaves.append({"start": r * per_record, "end": (r + 1) * per_record - 1, "dpm": record_dpm(r)})
+        dst = storage.new_path(t, ".pdf")
+        try:
+            vt.build(Path(out_asset["path"]), dst, leaves, icc, cond, cid, Path(out_asset["name"]).stem)
+            return dst, vt.content_warnings(Path(out_asset["path"]), vt.icc_info(icc)["n"]), cond
+        except Exception:
+            dst.unlink(missing_ok=True)
+            raise
+
+    dst, warnings, cond = await guarded(run)
+    name = f"{Path(out_asset['name']).stem} (PDF-VT).pdf"
+    aid = storage.register("API", t, "output", dst, name, {"pages": [], "count": out_asset["meta"].get("count", 0)})
+    return JSONResponse({"id": aid, "name": name, "warnings": warnings, "profile": cond})
+
+
+@private
+async def icc_profiles(request):
+    t = request.state.tenant
+    if request.method == "GET":
+        return JSONResponse({"profiles": vt.list_profiles(t)})
+    if request.state.role != "owner":
+        fail("Solo il titolare può gestire i profili", 403)
+    if request.method == "DELETE":
+        b = await body(request)
+        try:
+            vt.delete_profile(t, b.get("id"))
+        except engine.RenderError as e:
+            fail(str(e))
+        return JSONResponse({"profiles": vt.list_profiles(t)})
+    if not request.headers.get("content-length"):
+        fail("Lunghezza richiesta", 411)
+    async with request.form(max_files=1) as form:
+        f = form.get("file")
+        if not getattr(f, "filename", None):
+            fail("File mancante")
+        raw = await f.read(vt.MAX_ICC + 1)
+    try:
+        added = await run_in_threadpool(vt.add_profile, t, raw, Path(f.filename).name)
+    except engine.RenderError as e:
+        fail(str(e))
+    return JSONResponse({"added": added, "profiles": vt.list_profiles(t)})
+
+
 @private
 async def font_file(request):
     """Il font come TTF singolo, per l'anteprima nella finestra «Scegli font»."""
@@ -734,6 +867,9 @@ app = Starlette(
         Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
+        Route("/api/vt/info", vt_info),
+        Route("/api/vt/export", vt_export, methods=["POST"]),
+        Route("/api/icc", icc_profiles, methods=["GET", "POST", "DELETE"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),

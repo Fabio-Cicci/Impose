@@ -292,9 +292,23 @@
   <label>Abbondanza predefinita<span class="u"></span> <input name="bleed" type="number" min="0" step="any"></label>
   <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
     <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
+  <label>Profilo colore PDF/VT <select name="icc"></select></label>
+  <label id="iccrow" hidden><span class="btn" onclick="this.querySelector('input').click()">Aggiungi profilo (.icc)…<input type="file" id="up-icc" accept=".icc,.icm" hidden></span>
+    <button type="button" id="iccdel" hidden>Elimina profilo</button></label>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
+</dialog>
+<dialog id="vtdlg">
+  <h2>Esporta PDF</h2>
+  <label><input type="radio" name="vtmode" value="pdf" checked> PDF normale</label>
+  <label><input type="radio" name="vtmode" value="vt"> PDF/VT (dati variabili)</label>
+  <div id="vtopts" hidden>
+    <label>Profilo colore <select name="vtprofile"></select></label>
+    <p id="vtcols" class="hint"></p>
+    <p class="hint">Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight.</p>
+  </div>
+  <div class="dlg-f"><button id="vtcancel">Annulla</button><button id="vtok" class="primary">Esporta</button></div>
 </dialog>
 <dialog id="sampledlg">
   <h2>PDF di prova</h2>

@@ -1,4 +1,5 @@
 """Browser reale contro API, worker e PostgreSQL veri."""
+from pikepdf import Pdf
 import os
 import re
 import sys
@@ -75,9 +76,17 @@ with sync_playwright() as p:
     page.click("#impose button.primary")
     expect(page.locator("#iright .job").first).to_contain_text("impose · 10000 pag. · pronto", timeout=400_000)
     print(f"Impose: {time.time() - start:.0f}s")
-    with page.expect_download() as d:
-        page.locator("#iright .job [data-save]").first.click()
+    # il documento deriva da dati variabili: l'esportazione propone PDF/VT
+    page.locator("#iright .job [data-save]").first.click()
+    expect(page.locator("#vtdlg")).to_be_visible()
+    page.check("#vtdlg [name=vtmode][value=vt]")
+    with page.expect_download(timeout=120_000) as d:
+        page.click("#vtok")
     d.value.save_as(out / "imposto.pdf")
+    with Pdf.open(out / "imposto.pdf") as vt_pdf:
+        parts = vt_pdf.Root.DPartRoot.DPartRootNode.DParts[0]
+        assert len(parts) == len(vt_pdf.pages) == 477, len(parts)  # ceil(10000 / 21) fogli
+        assert 1 <= int(parts[-1].DPM.VDPStudio.RecordFrom) <= int(parts[-1].DPM.VDPStudio.RecordTo) <= 10000  # intervallo min-max della facciata
     # la scelta del PDF sopravvive all'aggiornamento dell'elenco
     assert page.eval_on_selector("#impose [name=input_id]", "s => s.selectedOptions[0].text") == "vdp_biglietto.pdf"
     pick_pdf("biglietto.pdf")

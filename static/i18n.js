@@ -1,6 +1,6 @@
 // Preferenze (lingua, unità di misura, formati carta) e traduzione dell'interfaccia.
 // Il testo di partenza è l'italiano: ogni stringa non presente nel dizionario resta in italiano.
-const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing" }; // bleed sempre in mm
+const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing", icc: "auto" }; // bleed sempre in mm
 const LANG_IDX = { en: 0, es: 1, pt: 2, de: 3 };
 const T = {
   // barra superiore
@@ -16,6 +16,18 @@ const T = {
   "Salva modello": ["Save template", "Guardar plantilla", "Salvar modelo", "Vorlage speichern"],
   "Genera PDF": ["Generate PDF", "Generar PDF", "Gerar PDF", "PDF erzeugen"],
   "Genera e imponi →": ["Generate & impose →", "Generar e imponer →", "Gerar e impor →", "Erzeugen & ausschießen →"],
+  "Esporta": ["Export", "Exportar", "Exportar", "Exportieren"],
+  "PDF normale": ["Standard PDF", "PDF normal", "PDF normal", "Normales PDF"],
+  "PDF/VT (dati variabili)": ["PDF/VT (variable data)", "PDF/VT (datos variables)", "PDF/VT (dados variáveis)", "PDF/VT (variable Daten)"],
+  "Profilo colore": ["Color profile", "Perfil de color", "Perfil de cor", "Farbprofil"],
+  "Profilo colore PDF/VT": ["PDF/VT color profile", "Perfil de color PDF/VT", "Perfil de cor PDF/VT", "PDF/VT-Farbprofil"],
+  "Aggiungi profilo (.icc)…": ["Add profile (.icc)…", "Añadir perfil (.icc)…", "Adicionar perfil (.icc)…", "Profil hinzufügen (.icc)…"],
+  "Elimina profilo": ["Delete profile", "Eliminar perfil", "Excluir perfil", "Profil löschen"],
+  "Automatico: profilo del PDF, altrimenti sRGB": ["Automatic: the profile of the PDF, otherwise sRGB", "Automático: perfil del PDF, si no sRGB", "Automático: perfil do PDF, senão sRGB", "Automatisch: Profil des PDFs, sonst sRGB"],
+  "Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight.": ["One record (or one sheet, if imposed) per document part. PDF/VT-1-compatible structure, to be checked with your preflight.", "Un registro (o una hoja, si está imposicionado) por cada parte del documento. Estructura compatible con PDF/VT-1, a verificar con tu preflight.", "Um registo (ou uma folha, se imposto) por cada parte do documento. Estrutura compatível com PDF/VT-1, a verificar com o seu preflight.", "Ein Datensatz (bzw. ein Bogen, falls ausgeschossen) pro Dokumentteil. PDF/VT-1-kompatible Struktur, mit Ihrem Preflight zu prüfen."],
+  "Profilo aggiunto": ["Profile added","Perfil añadido","Perfil adicionado","Profil hinzugefügt"],
+  "Dati da inserire in ogni parte": ["Data to include in each part","Datos a incluir en cada parte","Dados a incluir em cada parte","In jedem Teil enthaltene Daten"],
+  "I dati di origine non sono più disponibili: genera di nuovo il PDF": ["The source data is no longer available: generate the PDF again","Los datos de origen ya no están disponibles: genera el PDF de nuevo","Os dados de origem já não estão disponíveis: gere o PDF novamente","Die Quelldaten sind nicht mehr verfügbar: PDF erneut erzeugen"],
   "Esporta PDF": ["Export PDF", "Exportar PDF", "Exportar PDF", "PDF exportieren"],
   "Condizioni": ["Terms", "Condiciones", "Condições", "Bedingungen"],
   "Preferenze": ["Preferences", "Preferencias", "Preferências", "Einstellungen"],
@@ -358,9 +370,11 @@ async function savePrefs() {
 const prefsdlg = $("#prefsdlg");
 $("#prefsbtn").onclick = () => {
   for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
+  fillProfiles(prefs.icc);
   prefsdlg.showModal();
 };
 prefsdlg.addEventListener("change", e => {
+  if (!e.target.name) return;
   const prev = { ...prefs };
   if (e.target.name === "bleed") {
     const mm = toMm(e.target.value);
@@ -370,3 +384,36 @@ prefsdlg.addEventListener("change", e => {
   applyPrefs(prev); savePrefs();
 });
 $("#prefsok").onclick = () => prefsdlg.close();
+
+// profili colore per il PDF/VT: «automatico» usa quello del PDF, altrimenti sRGB incorporato
+function fillProfileSelect(sel, profiles, current) {
+  sel.replaceChildren(new Option(t("Automatico: profilo del PDF, altrimenti sRGB"), "auto"), new Option("sRGB", "srgb"),
+    ...profiles.map(p => new Option(`${p.name} (${p.space})`, p.id)));
+  sel.value = [...sel.options].some(o => o.value === current) ? current : "auto";
+}
+async function fillProfiles(current) {
+  $("#iccrow").hidden = state.me?.role !== "owner";
+  try { fillProfileSelect(prefsdlg.querySelector("[name=icc]"), (await api("icc")).profiles, current); }
+  catch { fillProfileSelect(prefsdlg.querySelector("[name=icc]"), [], current); }
+  $("#iccdel").hidden = !/^[0-9a-f]{32}$/.test(prefsdlg.querySelector("[name=icc]").value);
+}
+prefsdlg.querySelector("[name=icc]").addEventListener("change", e => { $("#iccdel").hidden = !/^[0-9a-f]{32}$/.test(e.target.value); });
+$("#up-icc").onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const f = new FormData();
+  f.append("file", file);
+  try {
+    const r = await api("icc", f);
+    prefs.icc = r.added.id; savePrefs();
+    fillProfiles(prefs.icc);
+    toast(t("Profilo aggiunto") + `: ${r.added.name}`);
+  } catch { /* api() ha già mostrato l'errore */ }
+};
+$("#iccdel").onclick = async () => {
+  const id = prefs.icc;
+  if (!/^[0-9a-f]{32}$/.test(id)) return;
+  await api("icc", { id }, "DELETE");
+  prefs.icc = "auto"; savePrefs(); fillProfiles("auto");
+};

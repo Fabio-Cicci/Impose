@@ -526,9 +526,49 @@ async function savePdf(id) {
   const r = await desk.save_pdf(id);
   if (r.error) toast(r.error); else if (r.saved) toast("PDF salvato in " + r.saved);
 }
+// Esporta: il PDF/VT è proposto solo se il documento deriva da dati variabili
+function vtDialog(info) {
+  const d = $("#vtdlg"), opts = $("#vtopts");
+  const sel = d.querySelector("[name=vtprofile]");
+  fillProfileSelect(sel, info.profiles, prefs.icc);
+  const auto = sel.options[0];
+  if (info.source_profile) auto.textContent = `${t("Automatico: profilo del PDF, altrimenti sRGB")} — ${info.source_profile}`;
+  d.querySelector("[name=vtmode][value=pdf]").checked = true;
+  opts.hidden = true;
+  const box = $("#vtcols");
+  box.replaceChildren(...(info.columns.length ? [h("b", {}, t("Dati da inserire in ogni parte")), h("br")] : []),
+    ...info.columns.slice(0, 20).flatMap(c => [h("label", { className: "chk" }, h("input", { type: "checkbox", value: c }), " " + c), " "]));
+  if (!info.data_ok) box.textContent = t("I dati di origine non sono più disponibili: genera di nuovo il PDF");
+  d.onchange = e => { if (e.target.name === "vtmode") opts.hidden = e.target.value !== "vt"; };
+  d.returnValue = "";
+  return new Promise(resolve => {
+    d.onclose = () => {
+      if (d.returnValue !== "ok") return resolve(null);
+      const vt = d.querySelector("[name=vtmode]:checked").value === "vt";
+      resolve(vt ? { vt, profile: sel.value, columns: [...box.querySelectorAll("input:checked")].map(i => i.value) } : { vt });
+    };
+    d.showModal();
+  });
+}
+$("#vtok").onclick = () => $("#vtdlg").close("ok");
+$("#vtcancel").onclick = () => $("#vtdlg").close();
+async function exportPdf(id) {
+  let info = {};
+  try { info = await api(`vt/info?asset=${id}`); } catch { /* senza informazioni: PDF normale */ }
+  if (!info.eligible) return savePdf(id);
+  const c = await vtDialog(info);
+  if (!c) return;
+  if (!c.vt) return savePdf(id);
+  try {
+    const r = await api("vt/export", { asset: id, columns: c.columns, profile: c.profile });
+    if (r.warnings.length) toast(r.warnings.join(" · "));
+    await savePdf(r.id);
+    loadAssets();
+  } catch { /* api() ha già mostrato l'errore */ }
+}
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-save]");
-  if (b) savePdf(b.dataset.save);
+  if (b) exportPdf(b.dataset.save);
 });
 $("#savepdf").onclick = async () => {
   await loadJobs();
@@ -536,7 +576,7 @@ $("#savepdf").onclick = async () => {
   if (!j) return toast("Genera prima il PDF");
   if (j.status === "failed") return toast(j.error || "Generazione non riuscita");
   if (!j.output_id) return toast("PDF in preparazione: attendi qualche secondo");
-  savePdf(j.output_id);
+  exportPdf(j.output_id);
 };
 // Chiudi: un solo lavoro in memoria. Nel desktop cancella i file del lavoro; sul server azzera solo la vista
 async function closeWork() {

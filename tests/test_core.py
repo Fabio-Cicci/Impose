@@ -641,3 +641,33 @@ def test_annulla_booklet_e_divisione(tmp_path):
     assert [len(Pdf.open(p).pages) for p in parts] == [2, 1]
     info = pagetools.pages_info(imposed)
     assert info["mixed"] is False and info["rows"][0]["w"] == 296.0 and info["total"] == 8
+
+
+def test_pdfvt_struttura_e_mappa_record(tmp_path):
+    from app import vt
+    # 4 record da 2 pagine
+    src = make_pdf(tmp_path / "vdp.pdf", pages=8)
+    leaves = [{"start": 2 * r, "end": 2 * r + 1, "dpm": {"Record": r + 1, "Nome": f"n{r}"}} for r in range(4)]
+    dst = tmp_path / "vt.pdf"
+    vt.build(src, dst, leaves, vt.builtin_srgb(), "sRGB", "sRGB", "Prova")
+    with Pdf.open(dst) as pdf:
+        root = pdf.Root
+        assert root.DPartRoot.RecordLevel == 1
+        nodes = root.DPartRoot.DPartRootNode.DParts[0]
+        assert len(nodes) == 4 and int(nodes[2].DPM.VDPStudio.Record) == 3
+        assert nodes[1].Start.objgen == pdf.pages[2].obj.objgen and nodes[1].End.objgen == pdf.pages[3].obj.objgen
+        assert all("/DPart" in p.obj and "/TrimBox" in p.obj for p in pdf.pages)
+        oi = root.OutputIntents[0]
+        assert oi.S == "/GTS_PDFX" and int(oi.DestOutputProfile.N) == 3
+        assert str(pdf.docinfo.GTS_PDFVTVersion) == "PDF/VT-1"
+        assert b"GTS_PDFVTVersion" in root.Metadata.read_bytes()
+    with pytest.raises(engine.RenderError):  # mappa che non copre tutte le pagine
+        vt.build(src, tmp_path / "x.pdf", leaves[:3], vt.builtin_srgb(), "s", "s", "t")
+    with pytest.raises(engine.RenderError):
+        vt.icc_info(b"x" * 500)
+    # il profilo del PDF di partenza viene riletto
+    assert vt.source_intent(dst)[1] == "sRGB"
+    # imposizione 2-up: ogni foglio riporta i record delle sue pagine (2 pagine per record)
+    paths = {"": src}
+    sides = vt.impose_records(paths.__getitem__, Impose(mode="none", marks=False), 2)
+    assert sides == [[0], [0], [1], [1], [2], [2], [3], [3]]
