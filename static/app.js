@@ -26,6 +26,7 @@ async function api(url, body, method) {
   if (!r.ok) {
     const e = (await r.json().catch(() => ({}))).error || "Errore " + r.status;
     if (r.status === 401 && url !== "login") showAuth();
+    if (r.status === 401 && url === "me") throw new Error(e); // verifica di sessione all'avvio: niente avviso
     if (r.status === 402) checkLicense(); // licenza scaduta o revocata durante la sessione
     if (!url.startsWith("impose/")) toast(e); // l'anteprima mostra l'errore sul posto
     throw new Error(e);

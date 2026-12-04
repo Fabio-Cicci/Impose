@@ -22,7 +22,8 @@ WRITABLE = {"active", "trial"}  # licenza attiva o prova offline in corso
 COOKIE = "vdp_desk"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
-               "/api/license/seats", "/api/license/free"}  # liberare un posto serve anche con licenza scaduta
+               "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
+               "/api/preview", "/api/impose/preview", "/api/impose/thumbs"}  # anteprime: calcolano, non salvano
 
 
 def _token() -> str:

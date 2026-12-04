@@ -45,7 +45,7 @@ header #tpl { max-width: 160px }
 header .logo { margin-right: 10px }
 .logo { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .01em }
 .logo::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--accent) }
-#quota { margin-left: auto; color: var(--mute); font-size: 11.5px; max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums }
+#quota { margin-left: auto; color: var(--mute); font-size: 11.5px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums }
 
 /* pannelli */
 aside { background: var(--panel); padding: 14px; overflow: auto; border-color: var(--line) }
@@ -169,6 +169,8 @@ body.readonly #app header .wr { opacity: .45; }
 body.readonly #app > *:not(header):not(#license) { opacity: .75; }
 .banner { margin: 10px 14px; padding: 11px 14px; border: 1px solid var(--warn); background: #2a2110; color: #fde7b0; border-radius: 9px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .banner p { margin: 0; flex: 1 1 280px; }
+#license { grid-column: 1 / -1; } /* tutta la larghezza, sopra la barra */
+.banner form { display: flex; gap: 8px; flex-wrap: wrap; }
 .banner.trial { border-color: var(--accent); background: #0f2622; color: #c6f6ec; }
 .banner input { min-width: 240px; }
 
