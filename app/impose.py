@@ -180,6 +180,7 @@ class Layout:
             if o.marks:
                 ops += self._marks([pad, pad + w], [pad, pad + h], (pad, pad, pad + w, pad + h), sw, sh)
             trim, outer = (pad, pad, pad + w, pad + h), bleed
+            slots, block = [(pad, pad, w, h, i)], (pad, pad, pad + w, pad + h)
         elif o.mode == "tile":
             i = side[0]
             w, h = self.b.geometry(i)
@@ -190,8 +191,10 @@ class Layout:
             if o.marks and m >= (o.mark_offset + o.mark_length) * MM:
                 ops += self._marks([m, sw - m], [m, sh - m], (m, m, sw - m, sh - m), sw, sh)
             trim, outer = None, 0
+            slots, block = [(x, y, w, h, i)], (m, m, sw - m, sh - m)
         else:
             sw, sh = o.sheet_w * MM, o.sheet_h * MM
+            slots = []
             xs = [self.mx + c * (self.w + self.gap) for c in range(self.cols)]
             ys = [self.my + r * (self.h + self.gap) for r in range(self.rows)]
             inner = min(bleed, self.gap / 2)  # l'abbondanza non invade la pagina vicina
@@ -209,6 +212,7 @@ class Layout:
                 # creep: le pagine dei fogli interni si avvicinano al dorso
                 shift = fold * o.creep * MM * (1 if c == 0 else -1) if folded else 0
                 self._place(ops, xo, i, x + shift, y, clip)
+                slots.append((x + shift, y, self.w, self.h, i))
             block = (self.mx, self.my, sw - self.mx, sh - self.my)
             if o.marks:
                 ops += self._marks([v for x in xs for v in (x, x + self.w)],
@@ -220,12 +224,27 @@ class Layout:
                         ops.append(f"{mid:.4f} {y + d * off:.4f} m {mid:.4f} {y + d * (off + ln):.4f} l S")
                     ops.append("Q")
             trim, outer = None, 0
+        self.geo = self._geometry(sw, sh, slots, block)
         page = self.out.add_blank_page(page_size=(sw, sh))
         page.obj.Resources = Dictionary(XObject=Dictionary(xo))
         page.obj.Contents = self.out.make_stream("\n".join(ops).encode())
         if trim:
             page.obj[Name.TrimBox] = Array(trim)
             page.obj[Name.BleedBox] = Array([trim[0] - outer, trim[1] - outer, trim[2] + outer, trim[3] + outer])
+
+    def _geometry(self, sw, sh, slots, block) -> dict:
+        """Posizione di pagine, rifili e segni sull'ultima facciata costruita, in mm con origine in alto a sinistra."""
+        o = self.o
+
+        def box(x, y, w, h):
+            return [round(x / MM, 3), round((sh - y - h) / MM, 3), round(w / MM, 3), round(h / MM, 3)]
+
+        reach = (o.mark_offset + o.mark_length) * MM if o.marks else 0
+        return {"sheet": [round(sw / MM, 3), round(sh / MM, 3)], "bleed": o.bleed, "marks": o.marks,
+                "mark_offset": o.mark_offset, "mark_length": o.mark_length,
+                "block": box(block[0], block[1], block[2] - block[0], block[3] - block[1]),
+                "marks_box": box(block[0] - reach, block[1] - reach, block[2] - block[0] + 2 * reach, block[3] - block[1] + 2 * reach),
+                "slots": [{"page": i + 1, "box": box(x, y, w, h)} for x, y, w, h, i in slots]}
 
     def info(self) -> dict:
         o = self.o

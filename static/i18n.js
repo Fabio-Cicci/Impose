@@ -42,6 +42,18 @@ const T = {
   "oltre il rifilo": ["beyond the trim", "más allá del corte", "além do refile", "über den Beschnitt hinaus"],
   "Segni di taglio spenti": ["Crop marks off", "Marcas de corte desactivadas", "Marcas de corte desligadas", "Schnittmarken aus"],
   "Aggiorno…": ["Updating…", "Actualizando…", "Atualizando…", "Aktualisiere…"],
+  // monitor sul foglio
+  "Monitor: abbondanza, margini e quote sul foglio": ["Monitor: bleed, margins and dimensions on the sheet", "Monitor: sangrado, márgenes y cotas en la hoja", "Monitor: sangria, margens e cotas na folha", "Monitor: Beschnitt, Ränder und Maße auf dem Bogen"],
+  "Livelli del monitor": ["Monitor layers", "Capas del monitor", "Camadas do monitor", "Monitor-Ebenen"],
+  "Rifilo": ["Trim", "Corte", "Refile", "Endformat"],
+  "Margini e interspazio": ["Margins and gap", "Márgenes y espacio", "Margens e espaço", "Ränder und Abstand"],
+  "Quote al passaggio del mouse": ["Dimensions on mouse over", "Cotas al pasar el ratón", "Cotas ao passar o mouse", "Maße beim Darüberfahren"],
+  "Pagina": ["Page", "Página", "Página", "Seite"],
+  "pagina vicina": ["adjacent page", "página contigua", "página vizinha", "Nachbarseite"],
+  "Margini": ["Margins", "Márgenes", "Margens", "Ränder"],
+  "nessuna": ["none", "ninguno", "nenhuma", "keiner"],
+  "sx": ["left", "izq.", "esq.", "links"], "dx": ["right", "der.", "dir.", "rechts"],
+  "alto": ["top", "arriba", "topo", "oben"], "basso": ["bottom", "abajo", "base", "unten"],
   // pannello impostazioni
   "Impose": ["Imposition", "Imposición", "Imposição", "Ausschießen"],
   "Cambia": ["Change", "Cambiar", "Alterar", "Ändern"],
@@ -226,7 +238,7 @@ function applyPrefs(prev = {}) {
   const keep = form.elements.preset.value;
   fillFormats();
   if (prev.paper && prev.paper !== prefs.paper && keep !== CUSTOM) syncPreset();
-  if (!$("#iview").hidden) { if (imp.info) drawBleedMap(); changed(); }
+  if (!$("#iview").hidden) { if (imp.info) drawOverlay(); changed(); }
 }
 
 async function loadPrefs() {

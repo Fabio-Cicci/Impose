@@ -103,13 +103,19 @@
     </aside>
     <section id="imain">
       <nav>
-        <button id="ipreview" class="tog on" aria-pressed="true" title="Mostra o nascondi l'anteprima delle pagine">Anteprima</button>
-        <button id="ibleedmap" class="tog" aria-pressed="false" title="Mostra dov'è l'abbondanza e la pagina rispetto ai margini">Abbondanza</button>
+        <button id="ipreview" class="tog on icon" aria-pressed="true" aria-label="Mostra o nascondi l'anteprima delle pagine" title="Mostra o nascondi l'anteprima delle pagine"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <span class="split"><button id="ibleedmap" class="tog icon" aria-pressed="false" aria-label="Monitor: abbondanza, margini e quote sul foglio" title="Monitor: abbondanza, margini e quote sul foglio"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10"/><path d="M3 7h2M3 17h2M19 7h2M19 17h2M7 3v2M17 3v2M7 19v2M17 19v2"/></svg></button><button id="imonmenu" class="tog caret" aria-label="Livelli del monitor" title="Livelli del monitor">▾</button></span>
+        <div id="monmenu" hidden>
+          <label><input type="checkbox" data-layer="trim" checked> Rifilo</label>
+          <label><input type="checkbox" data-layer="bleed" checked> Abbondanza</label>
+          <label><input type="checkbox" data-layer="marks" checked> Segni di taglio</label>
+          <label><input type="checkbox" data-layer="margins" checked> Margini e interspazio</label>
+          <label><input type="checkbox" data-layer="tips" checked> Quote al passaggio del mouse</label>
+        </div>
         <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
-      <div id="bleedmap" hidden></div>
       <div id="bignum" hidden></div>
       <div id="warnings"></div>
-      <img id="sheet" alt="Anteprima del foglio" hidden>
+      <div id="sheetbox" hidden><img id="sheet" alt="Anteprima del foglio"><svg id="overlay" preserveAspectRatio="none"></svg><div id="slottip" hidden></div></div>
     </section>
     <aside id="iright">
       <h2>Impose</h2>

@@ -460,7 +460,7 @@ async def impose_preview(request):
                 job.out.save(out)
                 x1, y1, x2, y2 = map(float, job.out.pages[0].mediabox)
                 dpi = max(20, min(110, int(1100 * 72 / max(x2 - x1, y2 - y1))))
-                return {**job.info(), "side": side, "png": b64(rasterize(out, 1, dpi))}
+                return {**job.info(), "geo": job.geo, "side": side, "png": b64(rasterize(out, 1, dpi))}
         finally:
             job.close()
 

@@ -101,8 +101,8 @@ $("#up-impdf").onchange = async e => {
 function resetImpose() {
   Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
   imp.selected.clear();
-  $("#sheet").hidden = true;
-  $("#bignum").replaceChildren(); $("#bleedmap").replaceChildren();
+  $("#sheetbox").hidden = true;
+  $("#bignum").replaceChildren(); $("#overlay").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
 }
 
@@ -174,11 +174,11 @@ async function sheet() {
     showSheet();
     const face = r.duplex ? `${t("foglio")} ${Math.ceil(r.side / 2)} ${r.side % 2 ? t("fronte") : t("retro")}` : `${t("foglio")} ${r.side}`;
     $("#sheetinfo").textContent = `${t("Facciata")} ${r.side}/${r.sides} · ${face} · ${r.pages} ${t("pagine")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}`;
-    drawBleedMap();
+    drawOverlay();
     $("#warnings").textContent = r.warnings.join("\n");
   } catch (e) {
     if (token !== imp.token) return;
-    imp.info = null; $("#sheet").hidden = true; $("#sheetinfo").textContent = ""; $("#warnings").textContent = e.message;
+    imp.info = null; $("#sheetbox").hidden = true; $("#sheetinfo").textContent = ""; $("#warnings").textContent = e.message;
   }
 }
 function modeFields() {
@@ -231,7 +231,7 @@ $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start +
 // Anteprima spenta: solo il numero della facciata, in grande, senza immagini
 function showSheet() {
   const on = $("#ipreview").classList.contains("on");
-  $("#sheet").hidden = !on || !imp.info;
+  $("#sheetbox").hidden = !on || !imp.info;
   $("#bignum").hidden = on || !imp.info;
   $("#bignum").textContent = imp.side;
 }
@@ -240,30 +240,74 @@ $("#ipreview").onclick = e => {
   e.currentTarget.setAttribute("aria-pressed", on);
   showSheet();
 };
-// Mappa dell'abbondanza: la pagina rifilata, la zona di abbondanza e l'area dei segni, in scala
-function drawBleedMap() {
-  const box = $("#bleedmap"), r = imp.info, on = $("#ibleedmap").classList.contains("on");
-  box.hidden = !on || !r;
-  if (box.hidden) return;
-  const bleed = num("bleed"), marks = form.elements.marks.checked ? num("mark_offset") + num("mark_length") : 0;
-  const reach = Math.max(bleed, marks), W = r.w + 2 * reach, H = r.h + 2 * reach;
-  const NS = "http://www.w3.org/2000/svg", k = 220 / Math.max(W, H);
-  const el = (tag, a) => { const e = document.createElementNS(NS, tag); for (const [n, v] of Object.entries(a)) e.setAttribute(n, v); return e; };
-  const svg = el("svg", { width: W * k, height: H * k, viewBox: `0 0 ${W} ${H}`, role: "img" });
-  if (marks) svg.append(el("rect", { x: reach - marks, y: reach - marks, width: r.w + 2 * marks, height: r.h + 2 * marks, class: "bm-marks" }));
-  const gen = val("bleed_mode") !== "existing";
-  if (bleed) svg.append(el("rect", { x: reach - bleed, y: reach - bleed, width: r.w + 2 * bleed, height: r.h + 2 * bleed, class: "bm-bleed" }));
-  svg.append(el("rect", { x: reach, y: reach, width: r.w, height: r.h, class: "bm-page" }));
-  const legend = h("ul", {},
-    h("li", { className: "bm-page" }, `${t("Pagina rifilata")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}`),
-    h("li", { className: "bm-bleed" }, bleed ? `${t("Abbondanza")} ${fmt(bleed)} ${unit()} · ${gen ? t("generata dal programma") : t("già nel PDF")}` : t("Nessuna abbondanza")),
-    h("li", { className: "bm-marks" }, marks ? `${t("Segni di taglio")}: ${fmt(marks)} ${unit()} ${t("oltre il rifilo")}` : t("Segni di taglio spenti")));
-  box.replaceChildren(svg, legend);
+// Monitor sul foglio: rifilo, abbondanza, segni, margini e quote disegnati sopra l'anteprima, in mm
+const LAYERS = (() => { try { return JSON.parse(localStorage.getItem("vdp-layers")) || {}; } catch { return {}; } })();
+for (const c of document.querySelectorAll("#monmenu [data-layer]")) c.checked = LAYERS[c.dataset.layer] ?? true;
+const layerOn = n => $(`#monmenu [data-layer=${n}]`).checked;
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, a, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
+  parent?.append(e); return e;
+};
+function drawOverlay() {
+  const svg = $("#overlay"), g = imp.info?.geo, on = $("#ibleedmap").classList.contains("on");
+  svg.replaceChildren(); $("#slottip").hidden = true;
+  svg.style.display = on && g ? "" : "none";
+  if (!on || !g) return;
+  const [sw, sh] = g.sheet;
+  svg.setAttribute("viewBox", `0 0 ${sw} ${sh}`);
+  const rect = (b, cls, grow = 0) => svgEl("rect", { x: b[0] - grow, y: b[1] - grow, width: b[2] + 2 * grow, height: b[3] + 2 * grow, class: cls }, svg);
+  if (layerOn("margins")) {
+    rect(g.block, "mon-margin");
+    const bl = g.block, sl = g.slots;
+    // interspazio: la parte del blocco non occupata dalle pagine
+    const gap = svgEl("path", { class: "mon-gap", "fill-rule": "evenodd",
+      d: `M${bl[0]} ${bl[1]}h${bl[2]}v${bl[3]}h${-bl[2]}z` + sl.map(s => `M${s.box[0]} ${s.box[1]}h${s.box[2]}v${s.box[3]}h${-s.box[2]}z`).join("") }, svg);
+    gap.setAttribute("pointer-events", "none");
+  }
+  if (layerOn("marks") && g.marks) rect(g.marks_box, "mon-marks");
+  for (const s of g.slots) {
+    if (layerOn("bleed") && g.bleed) rect(s.box, "mon-bleed", g.bleed);
+    if (layerOn("trim")) rect(s.box, "mon-trim");
+    const hit = rect(s.box, "mon-hit");
+    hit.onmousemove = e => slotTip(e, s, g);
+    hit.onmouseleave = () => ($("#slottip").hidden = true);
+  }
+}
+// quote di una pagina: dimensioni, abbondanza e distanze dai bordi del foglio e dalle pagine vicine
+function slotTip(e, s, g) {
+  if (!layerOn("tips")) return;
+  const [x, y, w, hh] = s.box, [sw, sh] = g.sheet, d = v => `${fmt(v)} ${unit()}`;
+  const near = g.slots.filter(o => o !== s), eps = 0.01;
+  const overlapY = o => o.box[1] < y + hh - eps && o.box[1] + o.box[3] > y + eps;
+  const overlapX = o => o.box[0] < x + w - eps && o.box[0] + o.box[2] > x + eps;
+  // distanza dal bordo del foglio solo per i lati esterni; verso un'altra pagina vale l'interspazio
+  const side = (edge, dist, nb) => { const gap = nb.length ? Math.min(...nb.map(dist)) : null; return gap === null ? d(edge) : `${t("pagina vicina")} (${d(Math.max(gap, 0))})`; };
+  const L = side(x, o => x - (o.box[0] + o.box[2]), near.filter(o => overlapY(o) && o.box[0] + o.box[2] <= x + eps));
+  const R = side(sw - x - w, o => o.box[0] - (x + w), near.filter(o => overlapY(o) && o.box[0] >= x + w - eps));
+  const T = side(y, o => y - (o.box[1] + o.box[3]), near.filter(o => overlapX(o) && o.box[1] + o.box[3] <= y + eps));
+  const B = side(sh - y - hh, o => o.box[1] - (y + hh), near.filter(o => overlapX(o) && o.box[1] >= y + hh - eps));
+  const lines = [`${t("Pagina")} ${s.page}`, `${t("Rifilo")}: ${d(w)} × ${d(hh)}`,
+    `${t("Abbondanza")}: ${g.bleed ? d(g.bleed) : t("nessuna")}`,
+    `${t("sx")}: ${L}`, `${t("dx")}: ${R}`, `${t("alto")}: ${T}`, `${t("basso")}: ${B}`];
+  const tip = $("#slottip"), box = $("#sheetbox").getBoundingClientRect();
+  tip.replaceChildren(...lines.map(l => h("div", {}, l)));
+  tip.hidden = false;
+  tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 230) + "px";
+  tip.style.top = e.clientY - box.top + 14 + "px";
 }
 $("#ibleedmap").onclick = e => {
   const on = e.currentTarget.classList.toggle("on");
   e.currentTarget.setAttribute("aria-pressed", on);
-  drawBleedMap();
+  drawOverlay();
+};
+$("#imonmenu").onclick = e => { e.stopPropagation(); $("#monmenu").hidden = !$("#monmenu").hidden; };
+document.addEventListener("click", e => { if (!e.target.closest("#monmenu")) $("#monmenu").hidden = true; });
+$("#monmenu").onchange = e => {
+  LAYERS[e.target.dataset.layer] = e.target.checked;
+  try { localStorage.setItem("vdp-layers", JSON.stringify(LAYERS)); } catch { /* facoltativo */ }
+  if (!$("#ibleedmap").classList.contains("on")) $("#ibleedmap").click(); else drawOverlay();
 };
 const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); };
 $("#prev").onclick = () => go(imp.side - 1);
