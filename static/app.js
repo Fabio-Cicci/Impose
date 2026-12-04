@@ -110,7 +110,10 @@ async function start() {
   state.me = await api("me");
   await checkLicense();
   $("#auth").hidden = true; $("#app").hidden = false;
-  $("#invite").hidden = state.me.role !== "owner";
+  const desk = await fetch("/api/desktop/setup").then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  // desktop di prova senza credenziali: un solo utente locale, niente inviti né uscita
+  for (const id of ["#logout", "#wz-logout"]) $(id).hidden = !!desk.auto;
+  $("#invite").hidden = state.me.role !== "owner" || !!desk.auto;
   $("#fontbtn").hidden = state.me.role !== "owner";
   quota(); loadJobs();
   fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);

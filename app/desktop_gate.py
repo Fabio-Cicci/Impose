@@ -5,14 +5,13 @@ Attiva solo con DESKTOP_TOKEN impostato (dal lanciatore). Il server SaaS non la 
 import hmac
 import json
 import os
+import secrets
+import uuid
 
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Route
-
-import os
-import uuid
 
 from . import auth, db
 from . import desktop_license as dl
@@ -20,6 +19,8 @@ from . import desktop_license as dl
 WRITE = {"POST", "PUT", "PATCH", "DELETE"}
 WRITABLE = {"active", "trial"}  # licenza attiva o prova offline in corso
 COOKIE = "vdp_desk"
+# versione di prova: niente credenziali, si entra con un titolare locale. VDP_AUTO_LOGIN=0 nella definitiva
+AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
@@ -58,7 +59,31 @@ async def enter(request: Request):
         return JSONResponse({"error": "Accesso negato"}, 403)
     res = RedirectResponse("/", 303)
     res.set_cookie(COOKIE, _token(), httponly=True, samesite="strict", path="/")
+    if AUTO_LOGIN:
+        _session_cookie(res, *await run_in_threadpool(_local_owner))
     return res
+
+
+def _session_cookie(res, user: str, tenant: str) -> None:
+    res.set_cookie("session", auth.sign(str(user), str(tenant)), max_age=auth.SESSION_SECONDS, httponly=True,
+                   samesite="strict", secure=os.environ.get("SECURE_COOKIE", "0") == "1")
+
+
+def _create_owner(q, email: str, password: str, company: str) -> tuple[str, str]:
+    tenant, user = str(uuid.uuid4()), str(uuid.uuid4())
+    q("INSERT INTO tenants(id,name) VALUES (%s,%s)", (tenant, company[:100]))
+    q("INSERT INTO users(id,email,password_hash) VALUES (%s,%s,%s)", (user, email, auth.hash_password(password)))
+    q("INSERT INTO memberships(tenant_id,user_id,role) VALUES (%s,%s,'owner')", (tenant, user))
+    return user, tenant
+
+
+def _local_owner() -> tuple[str, str]:
+    """Titolare dell'installazione, creato al primo avvio con una password casuale mai mostrata."""
+    with db.tx("AUTH") as q:
+        r = q("SELECT user_id, tenant_id FROM memberships WHERE role='owner' LIMIT 1")
+        if r:
+            return str(r[0]["user_id"]), str(r[0]["tenant_id"])
+        return _create_owner(q, "titolare@vdp.locale", secrets.token_urlsafe(32), "La mia tipografia")
 
 
 async def license_status(request: Request):
@@ -101,7 +126,7 @@ def _needs_setup() -> bool:
 async def setup_status(request: Request):
     if not _authorized(request):
         return JSONResponse({"error": "Accesso negato"}, 403)
-    return JSONResponse({"needed": await run_in_threadpool(_needs_setup)})
+    return JSONResponse({"needed": await run_in_threadpool(_needs_setup), "auto": AUTO_LOGIN})
 
 
 async def setup(request: Request):
@@ -121,18 +146,13 @@ async def setup(request: Request):
         with db.tx("AUTH") as q:
             if q("SELECT 1 FROM tenants LIMIT 1"):
                 return None
-            tenant, user = str(uuid.uuid4()), str(uuid.uuid4())
-            q("INSERT INTO tenants(id,name) VALUES (%s,%s)", (tenant, str(b.get("company") or email)[:100]))
-            q("INSERT INTO users(id,email,password_hash) VALUES (%s,%s,%s)", (user, email, auth.hash_password(pw)))
-            q("INSERT INTO memberships(tenant_id,user_id,role) VALUES (%s,%s,'owner')", (tenant, user))
-            return user, tenant
+            return _create_owner(q, email, pw, str(b.get("company") or email))
 
     made = await run_in_threadpool(create)
     if made is None:
         return JSONResponse({"error": "Installazione già configurata"}, 409)
     res = JSONResponse({"ok": True})
-    res.set_cookie("session", auth.sign(*made), max_age=auth.SESSION_SECONDS, httponly=True,
-                   samesite="strict", secure=os.environ.get("SECURE_COOKIE", "0") == "1")
+    _session_cookie(res, *made)
     return res
 
 

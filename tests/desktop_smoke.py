@@ -37,11 +37,10 @@ status, _ = call("GET", f"/desk/enter?t={token}")
 assert status == 303 and any(c.name == "vdp_desk" for c in jar), status    # cookie del canale locale
 s, body = call("GET", "/api/desktop/license")
 assert s == 200 and json.loads(body) == {"state": "trial", "days_left": 10}, body   # prova offline al primo avvio
-assert json.loads(call("GET", "/api/desktop/setup")[1])["needed"] is True
-s, body = call("POST", "/api/desktop/setup", {"email": "smoke@test.local", "password": "password-lunga-1",
-                                              "company": "Smoke"})
-assert s == 200, body                                                      # primo avvio senza licenza
+assert json.loads(call("GET", "/api/desktop/setup")[1]) == {"needed": False, "auto": True}  # accesso automatico
 assert call("POST", "/api/desktop/setup", {"email": "b@test.local", "password": "password-lunga-1"})[0] == 409
+status, _ = call("GET", f"/desk/enter?t={token}")
+assert status == 303                                                       # secondo avvio: stesso titolare
 s, body = call("GET", "/api/me")
 assert s == 200 and json.loads(body)["role"] == "owner", body              # SQLite + cliente creato
 s, body = call("POST", "/api/jobs", {"input_id": "x"})
