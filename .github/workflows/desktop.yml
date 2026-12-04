@@ -30,7 +30,13 @@ jobs:
       - name: Versione minima di macOS dei binari
         if: runner.os == 'macOS'
         run: python packaging/check_macos_min.py "dist/VDP Studio.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}
+      # upload-artifact perde permessi ed eventuali symlink: su macOS si carica un .dmg, che li conserva
+      - name: Immagine disco macOS
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dmg && cp -R "dist/VDP Studio.app" dmg/ && ln -s /Applications dmg/Applicazioni
+          hdiutil create -volname "VDP Studio" -srcfolder dmg -format UDZO -ov "VDP-Studio-${{ matrix.os == 'macos-15-intel' && 'Intel' || 'AppleSilicon' }}.dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: vdp-studio-${{ matrix.os }}
-          path: dist/
+          name: vdp-studio-${{ matrix.os == 'macos-15-intel' && 'mac-intel' || matrix.os == 'macos-latest' && 'mac-apple-silicon' || 'windows' }}
+          path: ${{ runner.os == 'macOS' && 'VDP-Studio-*.dmg' || 'dist/' }}
