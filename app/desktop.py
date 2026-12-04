@@ -1,4 +1,5 @@
 """Lanciatore desktop: backend locale su 127.0.0.1 (SQLite + worker) e finestra nativa."""
+import logging
 import os
 import secrets
 import socket
@@ -64,10 +65,40 @@ def start_backend() -> tuple[int, str]:
     return port, token
 
 
-def main() -> None:
-    import webview  # solo nel desktop: i test e la CI non richiedono una GUI
+def _log_to_file() -> None:
+    """App senza console: errori in <dati>/vdp.log, l'unico modo di diagnosticare un avvio fallito."""
+    root = dl.data_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=root / "vdp.log", level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def selftest() -> None:
+    """Avvia il backend dell'app compilata e ne verifica le pagine: usato dalla CI, senza finestra."""
+    import http.cookiejar
+    import urllib.request
+
+    import webview  # noqa: F401  verifica che la webview sia nel pacchetto
 
     port, token = start_backend()
-    webview.create_window("VDP Studio", f"http://127.0.0.1:{port}/desk/enter?t={token}",
-                          width=1280, height=860, min_size=(1024, 700))
-    webview.start()
+    base = f"http://127.0.0.1:{port}"
+    web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    for path in ("/static/app.js", f"/desk/enter?t={token}", "/", "/api/desktop/license"):
+        with web.open(base + path, timeout=10) as r:
+            assert r.status == 200, (path, r.status)
+    print("selftest OK", base)
+
+
+def main() -> None:
+    _log_to_file()
+    try:
+        import webview  # solo nel desktop: i test e la CI non richiedono una GUI
+
+        port, token = start_backend()
+        logging.info("backend su 127.0.0.1:%s", port)
+        webview.create_window("VDP Studio", f"http://127.0.0.1:{port}/desk/enter?t={token}",
+                              width=1280, height=860, min_size=(1024, 700))
+        webview.start()
+    except Exception:
+        logging.exception("avvio fallito")
+        raise

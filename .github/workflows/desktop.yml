@@ -27,6 +27,19 @@ jobs:
       - name: Import smoke test
         run: python -c "import app.main, app.desktop_license, app.desktop_gate, pikepdf, cryptography"
       - run: python packaging/build_desktop.py
+      # avvia l'app compilata senza finestra: backend, SQLite, pikepdf, pagine statiche
+      - name: Autotest dell'app compilata
+        shell: bash
+        run: |
+          export VDP_HOME="$RUNNER_TEMP/vdp-home"
+          if [ "$RUNNER_OS" = macOS ]; then "dist/VDP Studio.app/Contents/MacOS/VDP Studio" --selftest
+          else "dist/VDP Studio/VDP Studio.exe" --selftest; fi
+      # firma ad hoc coerente di tutto il pacchetto: senza, macOS può dichiarare l'app "danneggiata"
+      - name: Firma ad hoc macOS
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - "dist/VDP Studio.app"
+          codesign --verify --deep --strict --verbose=2 "dist/VDP Studio.app"
       - name: Versione minima di macOS dei binari
         if: runner.os == 'macOS'
         run: python packaging/check_macos_min.py "dist/VDP Studio.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}

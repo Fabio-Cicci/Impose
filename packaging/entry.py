@@ -1,5 +1,7 @@
 # Punto d'ingresso per PyInstaller (non può importare moduli relativi direttamente)
-from app.desktop import main
+import sys
+
+from app.desktop import main, selftest
 
 if __name__ == "__main__":
-    main()
+    selftest() if "--selftest" in sys.argv else main()
