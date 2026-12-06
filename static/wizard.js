@@ -10,7 +10,9 @@ async function receive(zone, file) {
   try {
     const body = new FormData();
     body.append("file", file);
-    await usePdf(await uploadPdf(body));
+    const pdf = await uploadPdf(body);
+    resetImpose(); // nuovo lavoro: valori di fabbrica
+    await usePdf(pdf);
     $("#wizard").hidden = true;
   } catch { /* il messaggio è già mostrato da api() */ }
   finally { zone.classList.remove("busy"); }
@@ -26,7 +28,6 @@ for (const zone of document.querySelectorAll(".drop")) {
 // un file lasciato fuori dal riquadro non deve far uscire dall'applicazione
 for (const type of ["dragover", "drop"]) $("#wizard").addEventListener(type, e => e.preventDefault());
 
-$("#wz-sample").onclick = () => { $("#wizard").hidden = true; $("#sampleopen").click(); };
 $("#wz-cancel").onclick = () => ($("#wizard").hidden = true);
 $("#wz-logout").onclick = () => $("#logout").click();
 // desktop: il nuovo lavoro chiude quello aperto (uno solo in memoria); sul server si può tornare indietro

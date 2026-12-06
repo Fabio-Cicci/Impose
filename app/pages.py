@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from pikepdf import Array, Dictionary, Name, Pdf
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from reportlab.lib.colors import CMYKColor
 from reportlab.pdfgen import canvas
 
@@ -69,7 +69,14 @@ class Content(BaseModel):
     shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso l'alto
     resize_w: float = Field(0, ge=0, le=2000)  # 0 = formato originale
     resize_h: float = Field(0, ge=0, le=2000)
-    resize_mode: Literal["fit", "fill", "center"] = "fit"  # adatta (scala), riempi (scala e taglia), centra (scala 1)
+    resize_mode: Literal["none", "percent", "fit", "fill"] = "none"  # non scalare, percentuale, adatta al formato, riempi
+    resize_pct: float = Field(100, gt=0, le=1000)  # con resize_mode="percent"
+    resize_center: bool = True  # contenuto al centro del formato; altrimenti in alto a sinistra
+
+    @field_validator("resize_mode", mode="before")
+    @classmethod
+    def _legacy_mode(cls, v):
+        return "none" if v == "center" else v  # vecchio «centra senza scalare»
     stamps: list[Stamp] = Field([], max_length=10)
     masks: list[Mask] = Field([], max_length=20)
     overlays: list[Overlay] = Field([], max_length=5)
@@ -326,10 +333,12 @@ class Builder:
             tl, tr, tt, tb = (v * MM for v in (o.trim_left, o.trim_right, o.trim_top, o.trim_bottom))
             cw, ch = ow - tl - tr, oh - tt - tb  # formato dopo il rifilo
             k = 1
-            if o.resize_w and o.resize_h and o.resize_mode != "center":
+            if o.resize_mode == "percent":
+                k = o.resize_pct / 100
+            elif o.resize_mode in ("fit", "fill") and o.resize_w and o.resize_h:
                 k = (max if o.resize_mode == "fill" else min)(w / cw, h / ch)
-            dx = (w - cw * k) / 2 + o.shift_x * MM
-            dy = (h - ch * k) / 2 + o.shift_y * MM
+            dx = ((w - cw * k) / 2 if o.resize_center else 0) + o.shift_x * MM
+            dy = ((h - ch * k) / 2 if o.resize_center else h - ch * k) + o.shift_y * MM
             ex, ey = dx - tl * k, dy - tb * k
             have = (-(media[0] * k + ex), -(media[1] * k + ey), media[2] * k + ex - w, media[3] * k + ey - h)
             xo["/S"] = form

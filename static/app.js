@@ -100,7 +100,9 @@ async function checkLicense() {
   if (!r.ok) return;
   const { state, days_left } = await r.json();
   const box = $("#license");
-  box.hidden = state === "active";
+  // finché l'app non è in produzione (versione 0.x) l'avviso di scadenza della prova non si mostra
+  const { production } = await fetch("/api/version").then(v => v.json()).catch(() => ({ production: true }));
+  box.hidden = state === "active" || (state === "trial" && !production);
   box.querySelector("p").textContent = state === "trial"
     ? `Versione di prova: ${days_left === 1 ? "ultimo giorno" : `ancora ${days_left} giorni`}. Inserisci la chiave per attivare la licenza.`
     : LICENSE_TEXT[state] || "";
@@ -163,7 +165,7 @@ async function ensureTerms() {
   const r = await fetch("/api/desktop/terms");
   if (r.ok && !(await r.json()).accepted) await showTerms(true);
 }
-$("#termsbtn").onclick = () => showTerms(false);
+$("#termsbtn").onclick = () => { $("#prefsdlg").close(); showTerms(false); }; // il dialogo modale coprirebbe le condizioni
 
 async function start() {
   state.me = await api("me");
@@ -283,6 +285,7 @@ async function closeWork() {
   if ((state.jobIds.length || val("input_id")) && !(await askYes("Chiudere il lavoro? I PDF non esportati andranno persi."))) return;
   if (isDesk) await api("desktop/close", {});
   Object.assign(state, { pdf: null, jobIds: [] });
+  form.elements.input_id.value = "";
   resetImpose();
   await loadAssets(); loadJobs();
   openWizard();

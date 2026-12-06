@@ -17,6 +17,7 @@ class Impose(Content):
     rows: int = Field(2, ge=1, le=50)
     gap: float = Field(0, ge=0, le=100)
     duplex: bool = False
+    center: bool = True  # blocco di pagine al centro del foglio; altrimenti in alto a sinistra
     signature: int = Field(16, ge=4, le=64, multiple_of=4)
     creep: float = Field(0, ge=0, le=2)  # mm per foglio piegato
     overlap: float = Field(10, ge=0, le=100)  # tile
@@ -115,11 +116,16 @@ class Layout:
         folded = o.mode in ("saddle", "perfect")
         self.gap = 0 if folded else o.gap * MM
         sw, sh = o.sheet_w * MM, o.sheet_h * MM
-        self.mx = (sw - self.cols * self.w - (self.cols - 1) * self.gap) / 2
-        self.my = (sh - self.rows * self.h - (self.rows - 1) * self.gap) / 2
-        if min(self.mx, self.my) < self.reach - 0.01:
-            need_w = (sw - 2 * self.mx + 2 * self.reach) / MM
-            need_h = (sh - 2 * self.my + 2 * self.reach) / MM
+        self.bw = self.cols * self.w + (self.cols - 1) * self.gap  # ingombro del blocco di pagine
+        self.bh = self.rows * self.h + (self.rows - 1) * self.gap
+        if o.center:
+            self.mx, self.my = (sw - self.bw) / 2, (sh - self.bh) / 2
+        else:  # angolo in alto a sinistra, a distanza dall'esterno pari a quanto serve fuori dal rifilo
+            self.mx, self.my = self.reach, sh - self.bh - self.reach
+        right = sw - self.bw - self.mx
+        if min(self.mx, self.my, right) < self.reach - 0.01:
+            need_w = (self.bw + 2 * self.reach) / MM
+            need_h = (self.bh + 2 * self.reach) / MM
             raise RenderError(f"Il layout non entra nel foglio: servono almeno {need_w:.1f} × {need_h:.1f} mm")
 
     def _tiles(self):
@@ -213,7 +219,7 @@ class Layout:
                 shift = fold * o.creep * MM * (1 if c == 0 else -1) if folded else 0
                 self._place(ops, xo, i, x + shift, y, clip)
                 slots.append((x + shift, y, self.w, self.h, i))
-            block = (self.mx, self.my, sw - self.mx, sh - self.my)
+            block = (self.mx, self.my, self.mx + self.bw, self.my + self.bh)
             if o.marks:
                 ops += self._marks([v for x in xs for v in (x, x + self.w)],
                                    [v for y in ys for v in (y, y + self.h)], block, sw, sh)

@@ -106,7 +106,7 @@ details[open] summary { margin-bottom: 9px }
 #iright { grid-area: settings }
 #imain { grid-area: main; text-align: center }
 #ileft { grid-area: pages }
-#sheet { max-width: 100%; max-height: calc(100vh - 150px); box-shadow: 0 20px 50px #0009; background: var(--paper) }
+#sheet { box-shadow: 0 20px 50px #0009; background: var(--paper) }
 #warnings { white-space: pre-line; color: var(--warn); margin-bottom: 8px; font-weight: 600; text-align: left }
 #ileft > input, #ileft details > :not(summary) { width: 100%; margin-bottom: 6px }
 .tools { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 }
@@ -235,7 +235,7 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .split .caret { border-radius: 0 6px 6px 0; padding: 5px 6px; border-left: 0 }
 #monmenu { position: absolute; z-index: 20; top: 52px; left: 50%; transform: translateX(-50%); display: grid; gap: 2px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px #0008; text-align: left }
 #monmenu label { display: flex; align-items: center; gap: 8px; margin: 2px 0; font-size: 12.5px }
-#sheetbox { position: relative; display: inline-block; line-height: 0 }
+#sheetbox { position: relative; display: block; width: fit-content; margin: 0 auto; line-height: 0 }
 #overlay { position: absolute; inset: 0; width: 100%; height: 100% }
 #overlay rect, #overlay path { vector-effect: non-scaling-stroke }
 #overlay .mon-trim { fill: none; stroke: #0ea5e9; stroke-width: 1.3 }
@@ -268,3 +268,22 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 .frow small { color: var(--mute); font-size: 11px }
 .frow .fsample { font-size: var(--fsize, 26px); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .frow.nofont .fsample { opacity: .45; font-style: italic }
+
+/* impose: icone, colonne/righe affiancate, zoom, ingombro delle pagine */
+.i { vertical-align: -3px; flex: none }
+.tools button, #ileft details > button, .rotbox button { display: inline-flex; align-items: center; gap: 6px }
+.colrow { display: flex; gap: 8px }
+.colrow label { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0 }
+.colrow input { width: 100%; min-width: 0 }
+.rotbox { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 }
+.rotbox .row { display: flex; gap: 6px; align-items: center }
+.rotbox input, .rotbox select { width: 100% }
+.zoombox { display: inline-flex; align-items: center; gap: 4px; margin: 0 8px }
+.zoombox input { width: 64px }
+#sheetbox.blank { background: #fff; box-shadow: 0 20px 50px #0009 }
+#overlay .slot-box { fill: rgba(14, 165, 233, .06); stroke: #64748b; stroke-width: 1.2 }
+#overlay .slot-num { fill: #94a3b8; font-weight: 800; font-family: system-ui, sans-serif; pointer-events: none }
+#overlay .slot-rot { cursor: pointer; pointer-events: all }
+#overlay .rot-bg { fill: #0b1120d9; stroke: #334155; stroke-width: 1 }
+#overlay .rot-ic { fill: none; stroke: #e2e8f0; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke }
+#overlay .slot-rot:hover .rot-bg { fill: #0ea5e9 }

@@ -155,6 +155,46 @@ def undo_booklet(src: Path, dst: Path, kind: str, signature: int = 0, margin: fl
     return count
 
 
+# ---- dividi pagine ---------------------------------------------------------------------------
+
+def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float = 0.0) -> int:
+    """Divide ogni pagina in due: «vertical» = taglio verticale (sinistra, destra), «horizontal» = taglio orizzontale
+    (sopra, sotto). Restituisce il numero di pagine create."""
+    if direction not in ("vertical", "horizontal"):
+        raise RenderError("Direzione non valida")
+    with Pdf.open(src) as pdf, Pdf.new() as out:
+        if len(pdf.pages) > 10_000:
+            raise RenderError("Troppe pagine")
+        m = margin * MM
+        count = 0
+        for p in pdf.pages:
+            x1, y1, x2, y2 = (float(v) for v in p.cropbox)
+            if x2 - x1 <= 2 * m or y2 - y1 <= 2 * m:
+                raise RenderError("Il margine elimina l'intera pagina")
+            f = p.as_form_xobject()
+            if "/Matrix" in f:
+                del f["/Matrix"]
+            form = out.copy_foreign(pdf.make_indirect(f))
+            if direction == "vertical":
+                mid = (x1 + x2) / 2
+                boxes = [[x1 + m, y1 + m, mid, y2 - m], [mid, y1 + m, x2 - m, y2 - m]]
+            else:
+                mid = (y1 + y2) / 2
+                boxes = [[x1 + m, mid, x2 - m, y2 - m], [x1 + m, y1 + m, x2 - m, mid]]  # prima la metà alta
+            for box in boxes:
+                clip = out.make_stream(b"")
+                clip.Type, clip.Subtype = Name.XObject, Name.Form
+                clip.BBox = Array(box)
+                clip.Resources = Dictionary(XObject=Dictionary({"/S": form}))
+                clip.write(b"/S Do")
+                page = out.add_blank_page(page_size=(box[2] - box[0], box[3] - box[1]))
+                page.obj.Resources = Dictionary(XObject=Dictionary({"/F": clip}))
+                page.obj.Contents = out.make_stream(f"q 1 0 0 1 {-box[0]:.4f} {-box[1]:.4f} cm /F Do Q".encode())
+                count += 1
+        out.save(dst)
+    return count
+
+
 # ---- divisione ----------------------------------------------------------------------------------
 
 def split_parts(total: int, every: int = 0, ranges: str = "") -> list[list[int]]:

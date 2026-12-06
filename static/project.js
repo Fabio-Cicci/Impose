@@ -24,9 +24,10 @@ async function restoreProject(p) {
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = LENGTH.has(name) ? fromMm(v) : idOf(v);
   }
+  if (!["none", "percent", "fit", "fill"].includes(form.elements.resize_mode.value)) form.elements.resize_mode.value = "none"; // vecchio «centra»
   imp.ops = (p.impose?.ops || []).map(o => (o.op === "insert" ? { ...o, input_id: idOf(o.input_id) } : o));
   imp.redo = [];
-  syncPreset();
+  syncPreset(); modeFields();
   $("#wizard").hidden = true;
   fillFiles(known);
   changed();
@@ -46,6 +47,7 @@ async function openProject() {
   if (!picked.path) return;
   await api("desktop/close", {});
   Object.assign(state, { pdf: null, jobIds: [] });
+  form.elements.input_id.value = "";
   resetImpose();
   toast("Apertura del lavoro…");
   const r = await desk().open_project();

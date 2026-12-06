@@ -50,8 +50,8 @@ function params() {
   for (const n of ["mode", "bleed_mode", "resize_mode"]) p[n] = val(n);
   for (const n of ["sheet_w", "sheet_h", "cols", "rows", "gap", "signature", "creep", "overlap", "margin", "bleed",
     "mark_length", "mark_width", "mark_offset", "trim_left", "trim_right", "trim_top", "trim_bottom",
-    "shift_x", "shift_y", "resize_w", "resize_h"]) p[n] = num(n);
-  for (const n of ["duplex", "marks", "fold_marks"]) p[n] = form.elements[n].checked;
+    "shift_x", "shift_y", "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
+  for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center"]) p[n] = form.elements[n].checked;
   p.stamps = val("stamp_text") ? [{ text: val("stamp_text"), pages: val("stamp_pages"), x: num("stamp_x"), y: num("stamp_y"),
     size: num("stamp_size"), start: num("stamp_start"), pad: num("stamp_pad"), align: val("stamp_align"),
     font: val("stamp_font"), rotate: Number(val("stamp_rotate")) }] : [];
@@ -97,20 +97,6 @@ $("#up-impdf").onchange = async e => {
   f.append("file", file);
   try { await usePdf(await uploadPdf(f)); } catch (err) { toast(err); }
 };
-// PDF di prova
-const sampledlg = $("#sampledlg");
-$("#sampleopen").onclick = () => {
-  sampledlg.querySelector("[name=w]").value = fromMm(148); sampledlg.querySelector("[name=h]").value = fromMm(210);
-  sampledlg.showModal();
-};
-$("#samplecancel").onclick = () => sampledlg.close();
-$("#sampleok").onclick = async () => {
-  const v = n => sampledlg.querySelector(`[name=${n}]`).value;
-  try {
-    const a = await api("sample", { pages: Number(v("pages")), w: toMm(v("w")), h: toMm(v("h")) });
-    sampledlg.close(); await usePdf(a);
-  } catch (err) { toast(err); }
-};
 // ---- strumenti sul file: monitor pagine, dimensioni pagine, annulla booklet, dividi
 const dlgField = (d, n) => d.querySelector(`[name=${n}]`);
 const needPdf = () => val("input_id") || (toast(t("Scegli un PDF")), false);
@@ -139,16 +125,21 @@ function sizeOptions() {
   dlgField(sizedlg, "size").replaceChildren(h("option", { value: "first" }, t("Come la prima pagina")), h("option", { value: "largest" }, t("Come la pagina più grande")),
     ...Object.keys(formats()).map(k => h("option", { value: k }, k)), h("option", { value: CUSTOM }, t("F.to personalizzato")));
 }
-const sizeSync = () => { for (const el of sizedlg.querySelectorAll("[data-custom]")) el.hidden = dlgField(sizedlg, "size").value !== CUSTOM; };
+const sizeSync = () => {
+  for (const el of sizedlg.querySelectorAll("[data-custom]")) el.hidden = dlgField(sizedlg, "size").value !== CUSTOM;
+  for (const el of sizedlg.querySelectorAll("[data-scale]")) el.hidden = dlgField(sizedlg, "smode").value !== el.dataset.scale;
+};
 dlgField(sizedlg, "size").onchange = sizeSync;
+dlgField(sizedlg, "smode").onchange = sizeSync;
 $("#sizeopen").onclick = () => {
   if (!needPdf()) return;
-  sizeOptions(); dlgField(sizedlg, "smode").value = val("resize_mode");
+  sizeOptions(); dlgField(sizedlg, "smode").value = val("resize_mode") === "none" ? "fit" : val("resize_mode");
+  dlgField(sizedlg, "spct").value = val("resize_pct"); dlgField(sizedlg, "scenter").checked = form.elements.resize_center.checked;
   dlgField(sizedlg, "sw").value = fromMm(210); dlgField(sizedlg, "sh").value = fromMm(297);
   sizeSync(); sizedlg.showModal();
 };
 $("#sizecancel").onclick = () => sizedlg.close();
-$("#sizereset").onclick = () => { form.elements.resize_w.value = "0"; form.elements.resize_h.value = "0"; sizedlg.close(); changed(); };
+$("#sizereset").onclick = () => { form.elements.resize_w.value = "0"; form.elements.resize_h.value = "0"; form.elements.resize_mode.value = "none"; sizedlg.close(); modeFields(); changed(); };
 $("#sizeok").onclick = async () => {
   const k = dlgField(sizedlg, "size").value;
   let w, hh;
@@ -161,7 +152,9 @@ $("#sizeok").onclick = async () => {
   if (!(w > 0 && hh > 0)) return toast(t("Misure non valide"));
   form.elements.resize_w.value = fromMm(w); form.elements.resize_h.value = fromMm(hh);
   form.elements.resize_mode.value = dlgField(sizedlg, "smode").value;
-  sizedlg.close(); changed();
+  form.elements.resize_pct.value = Number(dlgField(sizedlg, "spct").value) > 0 ? dlgField(sizedlg, "spct").value : "100";
+  form.elements.resize_center.checked = dlgField(sizedlg, "scenter").checked;
+  sizedlg.close(); syncPreset(); changed();
 };
 
 const bookdlg = $("#bookdlg");
@@ -216,8 +209,19 @@ $("#joinok").onclick = async () => {
   f.mode.value = "nup"; f.duplex.checked = false; f.marks.checked = false; f.gap.value = "0";
   f.cols.value = dir === "h" ? 2 : 1; f.rows.value = dir === "h" ? 1 : 2;
   f.sheet_w.value = fromMm(first.w * (dir === "h" ? 2 : 1)); f.sheet_h.value = fromMm(first.h * (dir === "v" ? 2 : 1));
-  f.bleed.value = "0"; f.resize_w.value = "0"; f.resize_h.value = "0";
+  f.bleed.value = "0"; f.resize_w.value = "0"; f.resize_h.value = "0"; f.resize_mode.value = "none";
   joindlg.close(); syncPreset(); changed();
+};
+// dividi pagine: ogni pagina diventa due; il nuovo file sostituisce quello di lavoro
+const halvedlg = $("#halvedlg");
+$("#halveopen").onclick = () => { if (needPdf()) halvedlg.showModal(); };
+$("#halvecancel").onclick = () => halvedlg.close();
+$("#halveok").onclick = async () => {
+  try {
+    const a = await api("pages/halve", { input_id: val("input_id"), direction: dlgField(halvedlg, "direction").value,
+      margin: toMm(dlgField(halvedlg, "margin").value) || 0 });
+    halvedlg.close(); await usePdf(a);
+  } catch { /* messaggio già mostrato da api() */ }
 };
 // assistente creep: spessore per foglio piegato -> campo "Creep"
 const creepdlg = $("#creepdlg");
@@ -236,22 +240,36 @@ creepdlg.addEventListener("input", creepCalc);
 $("#creepcancel").onclick = () => creepdlg.close();
 $("#creepok").onclick = () => { form.elements.creep.value = fromMm(creepCalc()); creepdlg.close(); changed(); };
 
+// nuovo lavoro: tutti i valori tornano a quelli di fabbrica (e all'abbondanza predefinita delle preferenze)
 function resetImpose() {
   Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
   imp.selected.clear();
-  $("#sheetbox").hidden = true;
-  if (typeof applyBleedDefault === "function") applyBleedDefault();
-  $("#bignum").replaceChildren(); $("#overlay").replaceChildren();
+  const pdf = form.elements.input_id.value;
+  form.reset();
+  form.elements.input_id.value = pdf; // il PDF si sceglie a parte
+  if (prefs.units === "in") for (const n of LENGTH) { const el = form.elements[n]; if (el?.value !== "") el.value = fromMm(Number(el.value)); }
+  fillFormats();
+  if (typeof applyBleedDefault === "function") { form.elements.input_id.value = ""; applyBleedDefault(); form.elements.input_id.value = pdf; }
+  for (const id of ["#range", "#rotpages", "#insert_pages", "#rule"]) $(id).value = "";
+  $("#at").value = $("#count").value = 1; $("#rotscope").value = "all"; $("#rotpages").hidden = true;
+  zoom.z = 1; $("#izoom").value = 100;
+  $("#sheetbox").hidden = true; $("#slottip").hidden = true;
+  $("#overlay").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
+  modeFields();
 }
 
 let timer;
 function changed() { clearTimeout(timer); timer = setTimeout(update, 400); }
-form.onchange = e => {
+function onFormChange(e) {
+  if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
   changed();
-};
+}
+form.onchange = onFormChange;
+// "Rifila e sposta" sta nella barra delle pagine ma fa parte dello stesso modulo
+$("#ileft").addEventListener("change", e => { if (e.target.form === form) onFormChange(e); });
 
 async function update() {
   listOps(); modeFields();
@@ -306,7 +324,7 @@ async function sheet() {
   const token = ++imp.token;
   $("#sheetinfo").textContent = t("Aggiorno…");
   try {
-    const r = await api("impose/preview", request({ side: imp.side }));
+    const r = await api("impose/preview", request({ side: imp.side, zoom: Math.min(3, Math.max(1, zoom.z)) }));
     if (token !== imp.token) return;
     Object.assign(imp, { side: r.side, sides: r.sides, info: r });
     $("#sheet").src = "data:image/png;base64," + r.png;
@@ -321,6 +339,7 @@ async function sheet() {
   }
 }
 function modeFields() {
+  for (const el of form.querySelectorAll("[data-scale]")) el.hidden = val("resize_mode") !== el.dataset.scale;
   const custom = val("preset") === CUSTOM;
   for (const el of form.querySelectorAll("[data-modes]")) {
     el.hidden = !el.dataset.modes.split(" ").includes(val("mode")) || ("custom" in el.dataset && !custom) || ("nocustom" in el.dataset && custom);
@@ -335,7 +354,7 @@ function ranges(set) {
   }
   return out.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",");
 }
-const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti", rotate: "Ruota", insert_blank: "Pagine bianche",
+const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti sequenza pagine", rotate: "Ruota", insert_blank: "Pagine bianche",
   insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri" };
 function listOps() {
   $("#ops").replaceChildren(...imp.ops.map((o, i) => {
@@ -353,7 +372,12 @@ for (const b of document.querySelectorAll("[data-op]")) {
     if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast(t("Seleziona o scrivi le pagine"));
     const o = { op, pages, at, count: Number($("#count").value) || 1 };
     if (op === "insert_blank") o.pages = "";
-    if (op === "rotate") o.angle = Number($("#angle").value);
+    if (op === "rotate") {
+      o.angle = Number($("#angle").value);
+      const scope = $("#rotscope").value;
+      o.pages = scope === "all" ? "" : scope === "sel" ? pages : $("#rotpages").value.trim();
+      if (scope !== "all" && !o.pages) return toast(t(scope === "sel" ? "Seleziona le pagine da ruotare" : "Scrivi le pagine da ruotare"));
+    }
     if (op === "insert") Object.assign(o, { input_id: $("#insert_id").value, pages: $("#insert_pages").value });
     if (op === "interleave") {
       o.reverse = $("#revback").checked; o.pages = "";
@@ -365,24 +389,46 @@ for (const b of document.querySelectorAll("[data-op]")) {
     changed();
   };
 }
+$("#rotscope").onchange = () => { $("#rotpages").hidden = $("#rotscope").value !== "pages"; };
 function push(o) { imp.redo = []; imp.ops.push(o); }
 function undo() { if (imp.ops.length) imp.redo.push(imp.ops.pop()); imp.selected.clear(); changed(); }
 function redo() { if (imp.redo.length) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); }
 $("#undo").onclick = undo;
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
-// Anteprima spenta: solo il numero della facciata, in grande, senza immagini
+// Anteprima accesa: immagine del foglio. Spenta: solo ingombro e numero di ogni pagina, disegnati sul foglio
 function showSheet() {
   const on = $("#ipreview").classList.contains("on");
-  $("#sheetbox").hidden = !on || !imp.info;
-  $("#bignum").hidden = on || !imp.info;
-  $("#bignum").textContent = imp.side;
+  $("#sheetbox").hidden = !imp.info;
+  $("#sheetbox").classList.toggle("blank", !on);
+  $("#sheet").style.visibility = on ? "" : "hidden";
+  fitSheet(); drawOverlay();
 }
 $("#ipreview").onclick = e => {
   const on = e.currentTarget.classList.toggle("on");
   e.currentTarget.setAttribute("aria-pressed", on);
   showSheet();
 };
+// zoom: 100% = foglio intero nella finestra; sopra, l'anteprima viene rigenerata più nitida
+const zoom = { z: 1, timer: 0 };
+function fitSheet() {
+  const g = imp.info?.geo;
+  if (!g) return;
+  const [sw, sh] = g.sheet, pane = $("#imain");
+  const base = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 170) * sw / sh));
+  $("#sheet").style.width = Math.round(base * zoom.z) + "px";
+}
+function setZoom(pct) {
+  zoom.z = Math.min(8, Math.max(0.1, pct / 100));
+  $("#izoom").value = Math.round(zoom.z * 100);
+  fitSheet();
+  clearTimeout(zoom.timer);
+  if (imp.info) zoom.timer = setTimeout(sheet, 350);
+}
+$("#izoomin").onclick = () => setZoom(Math.round(zoom.z * 100 * 1.25));
+$("#izoomout").onclick = () => setZoom(Math.round(zoom.z * 100 / 1.25));
+$("#izoom").onchange = e => setZoom(Number(e.target.value) || 100);
+addEventListener("resize", fitSheet);
 // Monitor sul foglio: rifilo, abbondanza, segni, margini e quote disegnati sopra l'anteprima, in mm
 const LAYERS = (() => { try { return JSON.parse(localStorage.getItem("vdp-layers")) || {}; } catch { return {}; } })();
 for (const c of document.querySelectorAll("#monmenu [data-layer]")) c.checked = LAYERS[c.dataset.layer] ?? true;
@@ -394,14 +440,15 @@ const svgEl = (tag, a, parent) => {
   parent?.append(e); return e;
 };
 function drawOverlay() {
-  const svg = $("#overlay"), g = imp.info?.geo, on = $("#ibleedmap").classList.contains("on");
+  const svg = $("#overlay"), g = imp.info?.geo;
+  const mon = $("#ibleedmap").classList.contains("on"), preview = $("#ipreview").classList.contains("on");
   svg.replaceChildren(); $("#slottip").hidden = true;
-  svg.style.display = on && g ? "" : "none";
-  if (!on || !g) return;
+  svg.style.display = g ? "" : "none";
+  if (!g) return;
   const [sw, sh] = g.sheet;
   svg.setAttribute("viewBox", `0 0 ${sw} ${sh}`);
   const rect = (b, cls, grow = 0) => svgEl("rect", { x: b[0] - grow, y: b[1] - grow, width: b[2] + 2 * grow, height: b[3] + 2 * grow, class: cls }, svg);
-  if (layerOn("margins")) {
+  if (mon && layerOn("margins")) {
     rect(g.block, "mon-margin");
     const bl = g.block, sl = g.slots;
     // interspazio: la parte del blocco non occupata dalle pagine
@@ -409,13 +456,33 @@ function drawOverlay() {
       d: `M${bl[0]} ${bl[1]}h${bl[2]}v${bl[3]}h${-bl[2]}z` + sl.map(s => `M${s.box[0]} ${s.box[1]}h${s.box[2]}v${s.box[3]}h${-s.box[2]}z`).join("") }, svg);
     gap.setAttribute("pointer-events", "none");
   }
-  if (layerOn("marks") && g.marks) rect(g.marks_box, "mon-marks");
+  if (mon && layerOn("marks") && g.marks) rect(g.marks_box, "mon-marks");
   for (const s of g.slots) {
-    if (layerOn("bleed") && g.bleed) rect(s.box, "mon-bleed", g.bleed);
-    if (layerOn("trim")) rect(s.box, "mon-trim");
-    const hit = rect(s.box, "mon-hit");
-    hit.onmousemove = e => slotTip(e, s, g);
-    hit.onmouseleave = () => ($("#slottip").hidden = true);
+    const [x, y, w, hh] = s.box;
+    if (!preview) { // ingombro e numero della pagina
+      rect(s.box, "slot-box");
+      const size = Math.min(w, hh) * (String(s.page).length > 2 ? 0.3 : 0.45);
+      const label = svgEl("text", { x: x + w / 2, y: y + hh / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": size, class: "slot-num" }, svg);
+      label.textContent = s.page;
+    }
+    if (mon) {
+      if (layerOn("bleed") && g.bleed) rect(s.box, "mon-bleed", g.bleed);
+      if (layerOn("trim")) rect(s.box, "mon-trim");
+      const hit = rect(s.box, "mon-hit");
+      hit.onmousemove = e => slotTip(e, s, g);
+      hit.onmouseleave = () => ($("#slottip").hidden = true);
+    }
+    // ruota la pagina di 180°
+    const k = Math.max(3.5, Math.min(7, Math.min(w, hh) * 0.16)) / 24;
+    const btn = svgEl("g", { class: "slot-rot", transform: `translate(${x + w - 24 * k - 1.5} ${y + 1.5}) scale(${k})` }, svg);
+    svgEl("rect", { width: 24, height: 24, rx: 5, class: "rot-bg" }, btn);
+    svgEl("path", { d: "M18 12a6 6 0 1 1-1.9-4.4M18 5v4h-4", class: "rot-ic" }, btn);
+    svgEl("title", {}, btn).textContent = `${t("Ruota di 180°")} · ${t("Pagina")} ${s.page}`;
+    btn.onclick = e => {
+      e.stopPropagation();
+      push({ op: "rotate", pages: String(s.page), angle: 180, at: 1, count: 1 });
+      imp.selected.clear(); changed();
+    };
   }
 }
 // quote di una pagina: dimensioni, abbondanza e distanze dai bordi del foglio e dalle pagine vicine

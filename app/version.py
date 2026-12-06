@@ -31,4 +31,4 @@ def build() -> int:
 
 def info() -> dict:
     v, b = version(), build()
-    return {"version": v, "build": b, "label": f"{v} (build {b})", "file": f"{v}"}
+    return {"version": v, "build": b, "label": f"{v} (build {b})", "production": int(v.split(".")[0]) >= 1}

@@ -38,7 +38,6 @@
     <button id="saveproject" class="deskonly" title="Salva il lavoro (.impose) per riaprirlo e modificarlo">Salva</button>
     <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
     <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
-    <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
     <button id="prefsbtn" title="Preferenze" aria-label="Preferenze">⚙</button>
     <span id="quota"></span>
     <button id="invite" class="wr" hidden>Invita</button>
@@ -50,19 +49,36 @@
       <input id="range" placeholder="1-3,5,ultima · pari · dispari">
       <div class="row"><button id="sortopen" class="primary">Ordina pagine…</button><button id="impbleedopen">Abbondanze…</button></div>
       <div class="tools">
-        <button data-op="delete">Elimina</button><button data-op="duplicate">Duplica</button>
-        <select id="angle"><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select><button data-op="rotate">Ruota</button><button data-op="reverse">Inverti</button>
-        <button data-op="keep">Estrai</button><button data-op="move">Sposta in</button>
-        <button data-op="insert_blank">+ Bianca in</button>
+        <button data-op="delete" title="Elimina le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg> Elimina</button>
+        <button data-op="duplicate" title="Duplica le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg> Duplica</button>
+        <button data-op="keep" title="Tiene solo le pagine indicate"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Estrai</button>
+        <button data-op="move" title="Sposta le pagine prima della posizione indicata"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg> Sposta in</button>
+        <button data-op="insert_blank" title="Inserisce pagine bianche"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M12 11v6M9 14h6"/></svg> Bianca in</button>
+        <button data-op="reverse" title="Inverte la sequenza delle pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg> Inverti sequenza pagine</button>
         <label>Posizione <input id="at" type="number" value="1" min="1"></label>
         <label>Quantità <input id="count" type="number" value="1" min="1"></label>
       </div>
+      <div class="rotbox">
+        <select id="rotscope" aria-label="Pagine da ruotare"><option value="all">Tutte</option><option value="sel">Selezione</option><option value="pages">Pagine</option></select>
+        <input id="rotpages" placeholder="es. 1-3,5,ultima" hidden>
+        <div class="row"><button data-op="rotate" title="Ruota le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></svg> Ruota</button>
+          <select id="angle" aria-label="Gradi"><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
+      </div>
       <details><summary>Strumenti sul file</summary>
-        <button id="monopen" title="Dimensioni, rifilo, abbondanza e rotazione di ogni pagina">Monitor pagine…</button>
-        <button id="sizeopen" title="Porta tutte le pagine allo stesso formato">Dimensioni pagine…</button>
-        <button id="bookopen" title="Da un file già imposto torna alle pagine singole">Annulla booklet…</button>
-        <button id="splitopen" title="Divide il PDF in più file">Dividi in file…</button>
-        <button id="joinopen" title="Affianca le pagine a due a due su un'unica pagina">Unisci 2 pagine…</button>
+        <button id="monopen" title="Dimensioni, rifilo, abbondanza e rotazione di ogni pagina"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="1"/><path d="M8 21h8M12 17v4"/></svg> Monitor pagine…</button>
+        <button id="sizeopen" title="Porta tutte le pagine allo stesso formato"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> Dimensioni pagine…</button>
+        <button id="halveopen" title="Divide ogni pagina in due pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18" stroke-dasharray="3 2"/></svg> Dividi pagine…</button>
+        <button id="joinopen" title="Affianca le pagine a due a due su un'unica pagina"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/></svg> Unisci 2 pagine…</button>
+        <button id="bookopen" title="Da un file già imposto torna alle pagine singole"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg> Annulla booklet…</button>
+        <button id="splitopen" title="Divide il PDF in più file"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/><path d="M4 7v14h11" /></svg> Dividi in file…</button>
+      </details>
+      <details><summary>Rifila e sposta</summary>
+        <label>Rifila sinistra<span class="u"></span> <input form="impose" name="trim_left" type="number" step="0.5" value="0"></label>
+        <label>Rifila destra<span class="u"></span> <input form="impose" name="trim_right" type="number" step="0.5" value="0"></label>
+        <label>Rifila alto<span class="u"></span> <input form="impose" name="trim_top" type="number" step="0.5" value="0"></label>
+        <label>Rifila basso<span class="u"></span> <input form="impose" name="trim_bottom" type="number" step="0.5" value="0"></label>
+        <label>Sposta X<span class="u"></span> <input form="impose" name="shift_x" type="number" step="0.5" value="0"></label>
+        <label>Sposta Y (+ su)<span class="u"></span> <input form="impose" name="shift_y" type="number" step="0.5" value="0"></label>
       </details>
       <details><summary>Inserisci da file / riordina</summary>
         <select id="insert_id"></select><input id="insert_pages" placeholder="pagine del file: tutte">
@@ -87,8 +103,8 @@
           <label><input type="checkbox" data-layer="margins" checked> Margini e interspazio</label>
           <label><input type="checkbox" data-layer="tips" checked> Quote al passaggio del mouse</label>
         </div>
+        <span class="zoombox"><button id="izoomout" class="icon" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="izoomin" class="icon" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="izoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = adatta alla finestra"><span>%</span></span>
         <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
-      <div id="bignum" hidden></div>
       <div id="warnings"></div>
       <div id="sheetbox" hidden><img id="sheet" alt="Anteprima del foglio"><svg id="overlay" preserveAspectRatio="none"></svg><div id="slottip" hidden></div></div>
     </section>
@@ -96,8 +112,7 @@
       <h2>Impose</h2>
     <form id="impose">
       <div class="pdfrow"><span>PDF</span><b id="pdfname"></b>
-        <label class="btn">Cambia<input type="file" id="up-impdf" accept=".pdf" hidden></label>
-        <button type="button" id="sampleopen" title="Crea un PDF di prova con pagine numerate">Prova</button></div>
+        <label class="btn">Cambia<input type="file" id="up-impdf" accept=".pdf" hidden></label></div>
       <select name="input_id" hidden></select>
       <div class="row multi"><select id="presets"></select><button type="button" id="savepreset">Salva sequenza</button></div>
       <details open><summary>Layout</summary>
@@ -108,13 +123,16 @@
         <option value="none">Solo pagine</option></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
+      <label data-modes="nup cut_stack step_repeat">Fronte/retro <input name="duplex" type="checkbox"></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Larghezza<span class="u"></span> <input name="sheet_w" type="number" step="any" value="320"></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Altezza<span class="u"></span> <input name="sheet_h" type="number" step="any" value="450"></label>
-      <label data-modes="nup cut_stack step_repeat">Colonne <input name="cols" type="number" step="1" value="2"></label>
-      <label data-modes="nup cut_stack step_repeat">Righe <input name="rows" type="number" step="1" value="2"></label>
+      <div class="colrow" data-modes="nup cut_stack step_repeat">
+        <label title="Colonne" aria-label="Colonne"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16"/></svg> <input name="cols" type="number" step="1" min="1" max="50" value="2"></label>
+        <label title="Righe" aria-label="Righe"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.7h18"/></svg> <input name="rows" type="number" step="1" min="1" max="50" value="2"></label>
+      </div>
+      <label data-modes="nup cut_stack step_repeat saddle perfect">Centra sul foglio (altrimenti in alto a sinistra) <input name="center" type="checkbox" checked></label>
       <label data-modes="nup cut_stack step_repeat">Interspazio<span class="u"></span> <input name="gap" type="number" step="any" value="0"></label>
       <button type="button" id="fill" data-modes="nup cut_stack step_repeat">Riempi il foglio</button>
-      <label data-modes="nup cut_stack step_repeat">Fronte/retro <input name="duplex" type="checkbox"></label>
       <label data-modes="perfect">Segnatura <input name="signature" type="number" step="4" value="16"></label>
       <label data-modes="saddle perfect">Creep<span class="u"></span> <input name="creep" type="number" step="0.05" value="0"></label>
       <button type="button" id="creepopen" data-modes="saddle perfect">Assistente creep…</button>
@@ -133,16 +151,13 @@
       <label>Distanza<span class="u"></span> <input name="mark_offset" type="number" step="0.5" value="3"></label>
       <label data-modes="saddle perfect">Segni di piega <input name="fold_marks" type="checkbox" checked></label>
       </details>
-      <details><summary>Rifila, sposta, ridimensiona</summary>
-      <label>Rifila sinistra<span class="u"></span> <input name="trim_left" type="number" step="0.5" value="0"></label>
-      <label>Rifila destra<span class="u"></span> <input name="trim_right" type="number" step="0.5" value="0"></label>
-      <label>Rifila alto<span class="u"></span> <input name="trim_top" type="number" step="0.5" value="0"></label>
-      <label>Rifila basso<span class="u"></span> <input name="trim_bottom" type="number" step="0.5" value="0"></label>
-      <label>Sposta X<span class="u"></span> <input name="shift_x" type="number" step="0.5" value="0"></label>
-      <label>Sposta Y (+ su)<span class="u"></span> <input name="shift_y" type="number" step="0.5" value="0"></label>
+      <details><summary>Formato e scala</summary>
       <label>Nuova L (0=no)<span class="u"></span> <input name="resize_w" type="number" step="0.5" value="0"></label>
       <label>Nuova H (0=no)<span class="u"></span> <input name="resize_h" type="number" step="0.5" value="0"></label>
-      <label>Metodo di ridimensionamento <select name="resize_mode"><option value="fit">Adatta</option><option value="fill">Riempi</option><option value="center">Centra</option></select></label>
+      <label>Scala <select name="resize_mode"><option value="none">Non scalare</option><option value="percent">Percentuale</option>
+        <option value="fit">Adatta al formato</option><option value="fill">Riempi il formato (taglia)</option></select></label>
+      <label data-scale="percent">Percentuale <input name="resize_pct" type="number" step="any" min="1" max="1000" value="100"></label>
+      <label>Centra nel formato <input name="resize_center" type="checkbox" checked></label>
       </details>
       <details><summary>Testo e numeri (Bates)</summary>
       <label>Testo <input name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
@@ -183,7 +198,6 @@
     <section id="step1">
       <h1>Nuovo lavoro</h1><p>Scegli il PDF da imporre.</p>
       <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
-      <div class="saved">oppure <button type="button" id="wz-sample">crea un PDF di prova</button></div>
       <div class="saved deskonly">oppure <button type="button" class="openproject">Apri un lavoro salvato…</button></div>
     </section>
   </div>
@@ -251,17 +265,10 @@
   <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
     <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
+  <button type="button" id="termsbtn" class="deskonly">Rileggi le condizioni d'uso</button>
   <p class="hint" id="appver"></p>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
-</dialog>
-<dialog id="sampledlg">
-  <h2>PDF di prova</h2>
-  <label>Pagine <input name="pages" type="number" min="1" max="500" value="8"></label>
-  <label>Larghezza<span class="u"></span> <input name="w" type="number" step="any" value="148"></label>
-  <label>Altezza<span class="u"></span> <input name="h" type="number" step="any" value="210"></label>
-  <p class="hint">Pagine con il numero in grande e una cornice sul rifilo, per capire subito cosa fanno le impostazioni.</p>
-  <div class="dlg-f"><button id="samplecancel">Annulla</button><button id="sampleok" class="primary">Crea</button></div>
 </dialog>
 <dialog id="creepdlg">
   <h2>Assistente creep</h2>
@@ -284,9 +291,18 @@
   <label data-custom>Larghezza<span class="u"></span> <input name="sw" type="number" step="any" value="210"></label>
   <label data-custom>Altezza<span class="u"></span> <input name="sh" type="number" step="any" value="297"></label>
   <label>Metodo <select name="smode"><option value="fit">Adatta (scala, nessun taglio)</option>
-    <option value="fill">Riempi (scala e taglia i bordi)</option><option value="center">Centra senza scalare</option></select></label>
+    <option value="fill">Riempi (scala e taglia i bordi)</option><option value="none">Non scalare</option><option value="percent">Scala (percentuale)</option></select></label>
+  <label data-scale="percent">Percentuale di scala <input name="spct" type="number" step="any" min="1" max="1000" value="100"></label>
+  <label class="inl"><input type="checkbox" name="scenter" checked> Centra la pagina</label>
   <p class="hint">Vale per tutte le pagine del lavoro: utile quando il PDF ha formati misti.</p>
   <div class="dlg-f"><button id="sizereset">Rimuovi</button><button id="sizecancel">Annulla</button><button id="sizeok" class="primary">Applica</button></div>
+</dialog>
+<dialog id="halvedlg">
+  <h2>Dividi pagine</h2>
+  <label>Taglio <select name="direction"><option value="vertical">Verticale: sinistra e destra</option><option value="horizontal">Orizzontale: sopra e sotto</option></select></label>
+  <label>Margine da togliere<span class="u"></span> <input name="margin" type="number" step="any" value="0" min="0"></label>
+  <p class="hint">Ogni pagina diventa due pagine, nell'ordine di lettura. Il risultato è un nuovo file, scelto subito per il lavoro.</p>
+  <div class="dlg-f"><button id="halvecancel">Annulla</button><button id="halveok" class="primary">Dividi</button></div>
 </dialog>
 <dialog id="bookdlg">
   <h2>Annulla booklet</h2>

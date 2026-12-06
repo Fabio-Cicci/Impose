@@ -264,44 +264,6 @@ async def upload(request):
     return JSONResponse({"id": aid, "name": name, "meta": meta})
 
 
-def make_sample(path: Path, pages: int, w: float, h: float) -> dict:
-    """PDF di prova: numeri grandi, cornice sul rifilo e croce al centro, per vedere a colpo d'occhio cosa fa l'impose."""
-    from reportlab.lib.units import mm
-    from reportlab.pdfgen import canvas
-    c = canvas.Canvas(str(path), pagesize=(w * mm, h * mm))
-    for i in range(1, pages + 1):
-        hue = (i * 0.17) % 1
-        c.setFillColorRGB(0.82 + 0.15 * hue, 0.88 + 0.1 * (1 - hue), 0.95)
-        c.rect(0, 0, w * mm, h * mm, fill=1, stroke=0)
-        c.setStrokeColorRGB(0.1, 0.3, 0.6); c.setLineWidth(1.5)
-        c.rect(3 * mm, 3 * mm, (w - 6) * mm, (h - 6) * mm)
-        c.line(0, 0, w * mm, h * mm); c.line(0, h * mm, w * mm, 0)
-        c.setFillColorRGB(0.1, 0.2, 0.45)
-        c.setFont("Helvetica-Bold", min(w, h) * 0.5 * mm / (1 + 0.3 * (len(str(i)) - 1)))
-        c.drawCentredString(w * mm / 2, h * mm / 2 - min(w, h) * 0.18 * mm, str(i))
-        c.setFont("Helvetica", 9)
-        c.drawString(6 * mm, 6 * mm, f"{i} / {pages} · {w:g}×{h:g} mm")
-        c.showPage()
-    c.save()
-    return {"pages": engine.check_pdf(path), "fonts": [], "warnings": []}
-
-
-@private
-async def sample(request):
-    b = await body(request)
-    try:
-        pages, w, h = int(b.get("pages", 8)), float(b.get("w", 210)), float(b.get("h", 297))
-    except (TypeError, ValueError):
-        fail("Valori non validi")
-    if not (1 <= pages <= 500 and 20 <= w <= 1000 and 20 <= h <= 1000):
-        fail("Valori fuori limite (1-500 pagine, 20-1000 mm)")
-    path = storage.new_path(request.state.tenant, ".pdf")
-    meta = await run_in_threadpool(make_sample, path, pages, w, h)
-    name = f"Prova {pages} pag {w:g}x{h:g}.pdf"
-    aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
-    return JSONResponse({"id": aid, "name": name, "meta": meta})
-
-
 def _src(request, b) -> dict:
     return asset(request.state.tenant, b.get("input_id"), "pdf", "output")
 
@@ -340,6 +302,34 @@ async def booklet_undo(request):
 
     meta = await guarded(run)
     name = f"{Path(src['name']).stem} (pagine singole).pdf"
+    aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def halve(request):
+    """Dividi pagine: ogni pagina diventa due (sinistra/destra o sopra/sotto)."""
+    b = await body(request)
+    src = _src(request, b)
+    direction = str(b.get("direction") or "vertical")
+    try:
+        margin = float(b.get("margin") or 0)
+    except (TypeError, ValueError):
+        fail("Valori non validi")
+    if not 0 <= margin <= 50:
+        fail("Margine fuori limite (0-50 mm)")
+    path = storage.new_path(request.state.tenant, ".pdf")
+
+    def run():
+        try:
+            pagetools.halve_pages(Path(src["path"]), path, direction, margin)
+            return inspect("pdf", path, "")
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+    meta = await guarded(run)
+    name = f"{Path(src['name']).stem} (pagine divise).pdf"
     aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
     return JSONResponse({"id": aid, "name": name, "meta": meta})
 
@@ -524,7 +514,8 @@ async def impose_preview(request):
                 out = Path(td) / "s.pdf"
                 job.out.save(out)
                 x1, y1, x2, y2 = map(float, job.out.pages[0].mediabox)
-                dpi = max(20, min(110, int(1100 * 72 / max(x2 - x1, y2 - y1))))
+                zoom = min(3.0, max(1.0, float(b.get("zoom") or 1)))  # più nitido quando si ingrandisce
+                dpi = max(20, min(int(110 * zoom), int(1100 * zoom * 72 / max(x2 - x1, y2 - y1))))
                 return {**job.info(), "geo": job.geo, "side": side, "png": b64(rasterize(out, 1, dpi))}
         finally:
             job.close()
@@ -655,10 +646,10 @@ app = Starlette(
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
-        Route("/api/sample", sample, methods=["POST"]),
         Route("/api/pages/info", pages_info, methods=["POST"]),
         Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
+        Route("/api/pages/halve", halve, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),
