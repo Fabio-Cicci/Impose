@@ -37,12 +37,6 @@ CREATE TABLE invitations (
   expires_at  TEXT NOT NULL,
   accepted_at TEXT
 );
-CREATE TABLE password_resets (
-  token_hash TEXT PRIMARY KEY,
-  user_id    TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
-  expires_at TEXT NOT NULL,
-  used_at    TEXT
-);
 CREATE TABLE assets (
   id         TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   tenant_id  TEXT NOT NULL REFERENCES tenants,

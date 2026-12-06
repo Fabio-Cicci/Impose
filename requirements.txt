@@ -5,10 +5,6 @@ pydantic==2.13.5
 pikepdf==10.16.0
 reportlab==5.0.1
 pillow==13.0.0
-# PDFium: le build macOS 5.x richiedono di fatto macOS 12+ (anche dove l'etichetta dice 11);
-# l'app desktop parte da 10.15 (Intel) e 11 (Apple Silicon). La CI verifica i binari
-pypdfium2==4.30.0; sys_platform == "darwin"
-pypdfium2==5.15.2; sys_platform != "darwin"
-psycopg[binary]>=3.2,<4
+pypdfium2==5.15.2
 fonttools==4.69.1
 cryptography==50.0.1

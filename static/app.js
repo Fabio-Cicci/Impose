@@ -3,7 +3,7 @@ let PX = 96 / 25.4; // pixel per mm, in base allo zoom
 const state = { pdf: null, me: null, jobIds: [] };
 let isDesk = false; // app desktop: un solo lavoro alla volta, salvataggio con dialogo nativo
 const hashParams = new URLSearchParams(location.hash.slice(1));
-const invite = hashParams.get("invite"), resetToken = hashParams.get("reset");
+const invite = hashParams.get("invite");
 
 // textContent/value ovunque: nomi di colonne e file sono input non fidati
 function h(tag, props = {}, ...kids) {
@@ -48,11 +48,7 @@ async function api(url, body, method) {
   return r.headers.get("content-type").startsWith("image/") ? r.blob() : r.json();
 }
 
-function authMode(mode) { // login | forgot | reset
-  $("#auth").hidden = mode !== "login";
-  $("#forgotform").hidden = mode !== "forgot";
-  $("#resetform").hidden = mode !== "reset";
-}
+function authMode(mode) { $("#auth").hidden = mode !== "login"; }
 let setupMode = false; // desktop, primo avvio: nessun cliente locale ancora
 async function probeSetup() {
   const r = await fetch("/api/desktop/setup");
@@ -61,9 +57,8 @@ async function probeSetup() {
 async function showAuth() {
   $("#app").hidden = true; $("#wizard").hidden = true;
   setupMode = await probeSetup();
-  authMode(resetToken ? "reset" : "login");
+  authMode("login");
   $("#company").hidden = !(invite || setupMode);
-  $("#forgot-link").hidden = !!invite || setupMode;
   $("#auth button").textContent = setupMode ? "Crea l'account" : invite ? "Registrati con l'invito" : "Entra";
 }
 $("#auth").onsubmit = async e => {
@@ -72,19 +67,6 @@ $("#auth").onsubmit = async e => {
   if (setupMode) { await api("desktop/setup", b); setupMode = false; return start(); }
   await api(invite ? "register" : "login", { ...b, token: invite });
   if (invite) location.href = "/"; else start();
-};
-$("#forgot-link").onclick = e => { e.preventDefault(); authMode("forgot"); };
-document.querySelectorAll(".back").forEach(a => a.onclick = e => { e.preventDefault(); location.hash = ""; authMode("login"); });
-$("#forgotform").onsubmit = async e => {
-  e.preventDefault();
-  await api("password/forgot", Object.fromEntries(new FormData(e.target)));
-  toast("Se l'indirizzo è registrato, riceverai il link per reimpostare la password");
-  authMode("login");
-};
-$("#resetform").onsubmit = async e => {
-  e.preventDefault();
-  await api("password/reset", { token: resetToken, password: new FormData(e.target).get("password") });
-  location.href = "/"; // torna all'accesso con la nuova password
 };
 
 const LICENSE_TEXT = {

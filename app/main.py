@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, db, desktop_gate, engine, license_server, mailer, pagetools, storage, version
+from . import auth, db, desktop_gate, engine, license_server, pagetools, storage, version
 from .impose import Impose, Layout, impose
 
 raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
@@ -143,44 +143,6 @@ async def logout(request):
     r = JSONResponse({"ok": True})
     r.delete_cookie("session")
     return r
-
-
-@public
-async def forgot(request):
-    """Risposta uguale per ogni email: non rivela quali indirizzi sono registrati."""
-    email = str((await body(request)).get("email", "")).strip().lower()
-    token = None
-    with db.tx("AUTH") as q:
-        u = q("SELECT id FROM users WHERE lower(email)=%s", (email,))
-        if u:
-            token = secrets.token_urlsafe(32)
-            q("INSERT INTO password_resets(token_hash,user_id,expires_at) "
-              "VALUES (%s,%s,now()+interval '1 hour')", (auth.token_hash(token), u[0]["id"]))
-    if token:
-        link = f"{os.environ.get('BASE_URL', 'http://localhost:8000')}/#reset={token}"
-        text = (f"Per reimpostare la password di Impose apri questo link (valido un'ora):\n\n{link}\n\n"
-                "Se non l'hai richiesto tu, ignora questo messaggio.")
-        try:
-            await run_in_threadpool(mailer.send, email, "Reimposta la password di Impose", text)
-        except Exception:
-            fail("Invio email non riuscito, riprova più tardi", 503)
-    return JSONResponse({"ok": True})
-
-
-@public
-async def reset(request):
-    b = await body(request)
-    pw = str(b.get("password", ""))
-    if len(pw) < 10:
-        fail("Password di almeno 10 caratteri")
-    with db.tx("AUTH") as q:
-        r = q("UPDATE password_resets SET used_at=now() WHERE token_hash=%s AND used_at IS NULL "
-              "AND expires_at>now() RETURNING user_id", (auth.token_hash(str(b.get("token", ""))),))
-        if not r:
-            fail("Link non valido o scaduto", 403)
-        q("UPDATE users SET password_hash=%s WHERE id=%s", (auth.hash_password(pw), r[0]["user_id"]))
-        q("UPDATE password_resets SET used_at=now() WHERE user_id=%s AND used_at IS NULL", (r[0]["user_id"],))
-    return JSONResponse({"ok": True})
 
 
 @private
@@ -640,8 +602,7 @@ app = Starlette(
         Route("/api/register", register, methods=["POST"]),
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),
-        Route("/api/password/forgot", forgot, methods=["POST"]),
-        Route("/api/password/reset", reset, methods=["POST"]),
+
         Route("/api/version", app_version),
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),

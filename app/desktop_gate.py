@@ -23,7 +23,7 @@ COOKIE = "vdp_desk"
 # versione di prova: niente credenziali, si entra con un titolare locale. VDP_AUTO_LOGIN=0 nella definitiva
 AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
-OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
+OPEN_WRITES = {"/api/register", "/api/login", "/api/logout",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
                "/api/impose/preview", "/api/impose/thumbs",
                "/api/desktop/close", "/api/desktop/prefs",
