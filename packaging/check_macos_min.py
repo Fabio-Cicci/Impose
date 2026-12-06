@@ -1,6 +1,6 @@
 """Versione minima di macOS di ogni binario nell'app (LC_BUILD_VERSION / LC_VERSION_MIN_MACOSX).
 
-Uso: python packaging/check_macos_min.py "dist/Impose.app" 12.0   # esce con 1 se un binario richiede di più
+Uso: python packaging/check_macos_min.py "dist/Impose.app" 13.0   # esce con 1 se un binario richiede di più
      python packaging/check_macos_min.py "dist/Impose.app" report  # solo elenco
 """
 import subprocess

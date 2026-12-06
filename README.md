@@ -6,7 +6,7 @@ Il nome è provvisorio. Le due applicazioni condividono piattaforma (accesso, cl
 
 ## Build
 
-Versione in `VERSION`; il numero di build è il conteggio dei commit. La CI (`.github/workflows/desktop.yml`) produce `.dmg` (macOS 12+, Intel e Apple Silicon) e `.zip` (Windows). In locale: `python packaging/build_desktop.py`.
+Versione in `VERSION`; il numero di build è il conteggio dei commit. La CI (`.github/workflows/desktop.yml`) produce `.dmg` (macOS 13+, Intel e Apple Silicon) e `.zip` (Windows). In locale: `python packaging/build_desktop.py`.
 
 ## Limiti attuali
 

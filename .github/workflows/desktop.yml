@@ -20,7 +20,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install pkgconf
-          bash packaging/macos_deps.sh 12.0
+          bash packaging/macos_deps.sh 13.0
       - name: Dipendenze Python
         shell: bash
         run: |
@@ -39,7 +39,7 @@ jobs:
           else "dist/Impose/Impose.exe" --selftest; fi
       - name: Versione minima di macOS dei binari
         if: runner.os == 'macOS'
-        run: python packaging/check_macos_min.py "dist/Impose.app" 12.0
+        run: python packaging/check_macos_min.py "dist/Impose.app" 13.0
       - uses: actions/upload-artifact@v4
         with:
           name: impose-${{ matrix.os == 'macos-15-intel' && 'mac-intel' || matrix.os == 'macos-latest' && 'mac-apple-silicon' || 'windows' }}

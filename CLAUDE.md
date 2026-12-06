@@ -1,6 +1,6 @@
 # Impose
 
-App desktop (macOS 12+, Windows) per imposizione e gestione delle pagine PDF (famiglia di prodotti con VDP, codice separato). Solo desktop: nessun server, nessun Docker.
+App desktop (macOS 13+, Windows) per imposizione e gestione delle pagine PDF (famiglia di prodotti con VDP, codice separato). Solo desktop: nessun server, nessun Docker.
 
 - Stack: Starlette + SQLite locale, ReportLab, pikepdf, pywebview + PyInstaller, JavaScript senza build.
 - Struttura: `app/` (API, worker, motore), `static/` (interfaccia), `db/schema_sqlite.sql`, `packaging/` (build), `tests/`.
