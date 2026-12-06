@@ -3,7 +3,7 @@ import logging
 import time
 from pathlib import Path
 
-from . import data, db, engine, storage
+from . import db, engine, storage
 from .impose import Impose, impose
 
 log = logging.getLogger("worker")
@@ -35,20 +35,10 @@ def run(job):
     try:
         src = asset(job, job["input_id"])
         p = job["params"]
-        if job["kind"] == "impose":
-            params = Impose.model_validate(p)
-            resolve = lambda doc: Path(asset(job, doc)["path"] if doc else src["path"])
-            impose(resolve, out, params, lambda n: set_job(job, "done=%s", (n,)))
-            name = f"impose_{Path(src['name']).stem}.pdf"
-        else:
-            table = asset(job, job["data_id"])
-            cols, rows = data.read_table(Path(table["path"]).read_bytes(), table["name"])
-            zipped = asset(job, p["images_id"]) if p.get("images_id") else None
-            per_record = job["pages"] // len(rows)
-            engine.render(Path(src["path"]), engine.Spec.model_validate(p["spec"]), cols, rows, out,
-                          Path(zipped["path"]) if zipped else None,
-                          progress=lambda n: set_job(job, "done=%s", (n * per_record,)))
-            name = f"vdp_{Path(src['name']).stem}.pdf"
+        params = Impose.model_validate(p)
+        resolve = lambda doc: Path(asset(job, doc)["path"] if doc else src["path"])
+        impose(resolve, out, params, lambda n: set_job(job, "done=%s", (n,)))
+        name = f"impose_{Path(src['name']).stem}.pdf"
         pages = engine.check_pdf(out)  # valida l'output prima di consegnarlo
         oid = storage.register("WORKER", tenant, "output", out, name, {"pages": pages[:1], "count": len(pages)})
         set_job(job, "status='done', done=pages, output_id=%s", (oid,))

@@ -50,7 +50,7 @@ def start_backend() -> tuple[int, str]:
         "DESKTOP_TOKEN": token,
         "SECRET_KEY": _install_secret(root),
         "DB_BACKEND": "sqlite",
-        "DB_PATH": str(root / "vdp.sqlite3"),
+        "DB_PATH": str(root / "impose.sqlite3"),
         "DATA_DIR": str(root / "files"),
         "FONT_UPLOAD_DIR": str(root / "fonts"),
         "BASE_URL": f"http://127.0.0.1:{port}",
@@ -61,7 +61,7 @@ def start_backend() -> tuple[int, str]:
     from .main import app
 
     threading.Thread(target=uvicorn.run, kwargs={"app": app, "host": "127.0.0.1", "port": port,
-                                                 "log_level": "warning", "log_config": None},  # errori in vdp.log
+                                                 "log_level": "warning", "log_config": None},  # errori in impose.log
                      daemon=True).start()
     threading.Thread(target=worker.main, daemon=True).start()
     _wait(port)
@@ -86,7 +86,7 @@ def _tenant() -> str:
         return str(q("SELECT tenant_id FROM memberships ORDER BY role='owner' DESC LIMIT 1")[0]["tenant_id"])
 
 
-PROJECT_TYPES = ("Lavoro VDP Studio (*.vdp)",)
+PROJECT_TYPES = ("Lavoro Impose (*.impose)",)
 
 
 class DeskApi:
@@ -148,14 +148,14 @@ class DeskApi:
         return {"saved": str(folder), "count": done}
 
     def save_project(self, manifest: dict, name: str = "Lavoro") -> dict:
-        """Salva il lavoro (.vdp: ZIP con impostazioni e file) dove sceglie l'utente."""
+        """Salva il lavoro (.impose: ZIP con impostazioni e file) dove sceglie l'utente."""
         from . import project
-        default = self._last.name if self._last else f"{Path(str(name)).stem or 'Lavoro'}.vdp"
+        default = self._last.name if self._last else f"{Path(str(name)).stem or 'Lavoro'}.impose"
         kw = {"directory": str(self._last.parent)} if self._last else {}
         dest = _dialog("SAVE", save_filename=default, file_types=PROJECT_TYPES, **kw)
         if not dest:
             return {"cancelled": True}
-        dest = dest if dest.suffix.lower() == ".vdp" else dest.with_name(dest.name + ".vdp")
+        dest = dest if dest.suffix.lower() == ".impose" else dest.with_name(dest.name + ".impose")
         try:
             project.pack(_tenant(), manifest, dest)
         except project.ProjectError as e:
@@ -170,7 +170,7 @@ class DeskApi:
         """Copia delle condizioni d'uso su supporto durevole, dove sceglie l'utente."""
         from . import terms
 
-        dest = _dialog("SAVE", save_filename=f"Condizioni VDP Studio v{terms.TERMS_VERSION}.html",
+        dest = _dialog("SAVE", save_filename=f"Condizioni Impose v{terms.TERMS_VERSION}.html",
                        file_types=("Pagina HTML (*.html)",))
         if not dest:
             return {"cancelled": True}
@@ -227,10 +227,10 @@ class DeskApi:
 
 
 def _log_to_file() -> None:
-    """App senza console: errori in <dati>/vdp.log, l'unico modo di diagnosticare un avvio fallito."""
+    """App senza console: errori in <dati>/impose.log, l'unico modo di diagnosticare un avvio fallito."""
     root = dl.data_dir()
     root.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(filename=root / "vdp.log", level=logging.INFO,
+    logging.basicConfig(filename=root / "impose.log", level=logging.INFO,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
@@ -253,7 +253,7 @@ def selftest() -> None:
     from .main import rasterize
     pdf = dl.data_dir() / "selftest.pdf"
     c = canvas.Canvas(str(pdf))
-    c.drawString(72, 720, "VDP Studio")
+    c.drawString(72, 720, "Impose")
     c.save()
     assert rasterize(pdf, 1, 36).startswith(b"\x89PNG")
     # font: quello predefinito è nel pacchetto; quelli del computer si leggono dalle cartelle di sistema
@@ -270,7 +270,7 @@ def main() -> None:
 
         port, token = start_backend()
         logging.info("backend su 127.0.0.1:%s", port)
-        webview.create_window("VDP Studio", f"http://127.0.0.1:{port}/desk/enter?t={token}",
+        webview.create_window("Impose", f"http://127.0.0.1:{port}/desk/enter?t={token}",
                               width=1280, height=860, min_size=(1024, 700), js_api=DeskApi())
         webview.start()
     except Exception:

@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 let PX = 96 / 25.4; // pixel per mm, in base allo zoom
-const state = { pdf: null, data: null, images: null, elements: [], selected: null, me: null, jobIds: [] };
+const state = { pdf: null, me: null, jobIds: [] };
 let isDesk = false; // app desktop: un solo lavoro alla volta, salvataggio con dialogo nativo
 const hashParams = new URLSearchParams(location.hash.slice(1));
 const invite = hashParams.get("invite"), resetToken = hashParams.get("reset");
@@ -155,7 +155,7 @@ async function showTerms(mustAccept) {
     };
     $("#terms-decline").onclick = () => {
       if (window.pywebview?.api?.quit) return window.pywebview.api.quit();
-      $("#terms-hint").textContent = "Senza accettare le condizioni non è possibile usare VDP Studio.";
+      $("#terms-hint").textContent = "Senza accettare le condizioni non è possibile usare Impose.";
     };
   });
 }
@@ -182,7 +182,7 @@ async function start() {
   quota(); loadJobs();
   fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
   await loadPrefs();
-  await Promise.all([loadTemplates(), loadAssets()]);
+  await loadAssets();
   updateButtons();
   openWizard();
 }
@@ -208,19 +208,6 @@ function quota() {
   $("#quota").textContent = `${m.name} · ${m.used_pages}/${m.month_pages} pagine · ${Math.round(m.used_storage / 1048576)} MB`;
 }
 
-for (const kind of ["data", "images"]) {
-  $("#up-" + kind).onchange = async e => {
-    const f = new FormData();
-    if (!e.target.files[0]) return;
-    f.append("file", e.target.files[0]);
-    e.target.value = "";
-    state[kind] = kind === "pdf" ? await uploadPdf(f) : await api("upload/" + kind, f);
-    if (state[kind].meta?.warnings?.length) toast(state[kind].meta.warnings.join(" · "));
-    if (kind === "pdf") { state.elements = []; state.selected = null; $("#page").value = 1; showPage(); }
-    if (kind === "data") columns();
-    files(); loadAssets(); draw();
-  };
-}
 // PDF protetto: chiede la password e riprova. Non viene memorizzata né salvata nel browser.
 async function uploadPdf(f) {
   for (let pw = "", i = 0; ; i++) {
@@ -233,260 +220,13 @@ async function uploadPdf(f) {
     }
   }
 }
-function files() {
-  $("#copies").hidden = state.data?.name !== COPIES; // dati generati: si cambia solo il numero di copie
-  $("#files").textContent = [state.pdf?.name, state.data && `${state.data.name} (${state.data.meta.records} record)`,
-    state.images?.name].filter(Boolean).join(" · ") || "Carica PDF e dati.";
-}
-
-const TYPES = { text: "Testo", number: "Numero", barcode: "Codice a barre", image: "Immagine" };
-const FORMATS = { "": "Testo così com'è", 2: "1.234,50", 0: "1.234" };
-const FORMAT_BASE = { decimal: ",", pad: 0, prefix: "", suffix: "" };
-function select(options, value, onchange) {
-  const s = h("select", {}, ...Object.entries(options).map(([v, t]) => h("option", { value: v }, t)));
-  s.value = value; s.onchange = () => onchange(s.value);
-  return s;
-}
-function columns() {
-  $("#columns").replaceChildren(...state.data.meta.columns.map((c, i) => {
-    const d = h("div", { className: "field", draggable: true }, h("b", {}, c.name), h("small", {}, c.sample),
-      select(TYPES, c.type, v => (c.type = d.dataset.type = v)));
-    d.dataset.type = c.type;
-    d.ondragstart = e => e.dataTransfer.setData("text/plain", String(i));
-    return d;
-  }));
-}
-$("[data-counter]").ondragstart = e => e.dataTransfer.setData("text/plain", "counter");
-
-const pageNo = () => Number($("#page").value) || 1;
-function showPage() {
-  if (!state.pdf) return;
-  const p = state.pdf.meta.pages[pageNo() - 1];
-  if (!p) { $("#page").value = 1; return showPage(); }
-  const zoom = $("#zoom").value, area = $("#main");
-  PX = zoom === "fit" ? Math.max(1, Math.min(14, (area.clientWidth - 70) / p.w, (area.clientHeight - 130) / p.h))
-    : 96 / 25.4 * Number(zoom);
-  const [tx, ty, tw, th] = p.trim;
-  const bleeds = tx > 0.1 || ty > 0.1 || p.w - tw > 0.1;
-  $("#trim").hidden = !bleeds;
-  place($("#trim"), { x: tx, y: ty, w: tw, h: th });
-  Object.assign($("#bg"), { src: `/api/assets/${state.pdf.id}/page/${pageNo()}`, width: Math.round(p.w * PX), height: Math.round(p.h * PX) });
-  editor();
-}
-$("#page").onchange = () => { state.selected = null; showPage(); draw(); };
-$("#zoom").onchange = () => { showPage(); draw(); };
-
-$("#stage").ondragover = e => e.preventDefault();
-$("#stage").ondrop = e => {
-  e.preventDefault();
-  const key = e.dataTransfer.getData("text/plain");
-  const col = state.data?.meta.columns[key];
-  if (!state.pdf || (!col && key !== "counter")) return toast("Carica prima il PDF e i dati");
-  const r = $("#layer").getBoundingClientRect();
-  const type = col ? col.type : "counter";
-  const size = { barcode: [45, 18], image: [30, 30] }[type] || [50, 7];
-  state.elements.push({
-    page: pageNo(), type, source: col ? col.name : "", content: `<<${col ? col.name : "numeratore"}>>`,
-    box: { x: round((e.clientX - r.left) / PX), y: round((e.clientY - r.top) / PX), w: size[0], h: size[1] },
-    style: { font: state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0], size: 11, cmyk: [0, 0, 0, 100], align: "left" },
-    format: { thousands: type === "number" ? "." : "", decimal: ",", decimals: 2, decimal_in: col?.decimal_in || ",", pad: type === "counter" ? 4 : 0, prefix: "", suffix: "" },
-    counter: { start: 1, step: 1, repeat: 1 }, symbology: col?.symbology || "code128", show_text: true, overflow: "shrink",
-  });
-  state.selected = state.elements.at(-1);
-  draw(); props();
-};
-const round = v => Math.round(v * 10) / 10;
-const place = (d, b) => Object.assign(d.style, { left: b.x * PX + "px", top: b.y * PX + "px", width: b.w * PX + "px", height: b.h * PX + "px" });
-
-function draw() {
-  // modelli salvati prima dei segnaposto
-  for (const e of state.elements) if (!e.content && e.type !== "image") e.content = `<<${e.type === "counter" ? "numeratore" : e.source}>>`;
-  $("#layer").replaceChildren(...state.elements.filter(e => e.page === pageNo()).map(el => {
-    const handle = h("i");
-    const d = h("div", { className: "el" + (el === state.selected ? " on" : "") },
-      el.type === "image" ? `<<${el.source}>>` : el.content, handle);
-    d.dataset.type = el.type;
-    place(d, el.box);
-    d.onpointerdown = e => {
-      e.preventDefault();
-      const resize = e.target === handle, from = { ...el.box }, x = e.clientX, y = e.clientY;
-      state.selected = el;
-      for (const n of $("#layer").children) n.classList.toggle("on", n === d);
-      props();
-      d.setPointerCapture(e.pointerId);
-      d.onpointermove = m => {
-        const dx = (m.clientX - x) / PX, dy = (m.clientY - y) / PX;
-        if (resize) Object.assign(el.box, { w: Math.max(3, round(from.w + dx)), h: Math.max(3, round(from.h + dy)) });
-        else Object.assign(el.box, { x: round(from.x + dx), y: round(from.y + dy) });
-        place(d, el.box);
-      };
-      d.onpointerup = () => { d.onpointermove = null; props(); };
-    };
-    return d;
-  }));
-  if (!state.selected) props();
-}
-
-function props() {
-  const el = state.selected, box = $("#props");
-  if (!el) return box.replaceChildren("Seleziona un oggetto.");
-  const row = (label, node) => h("label", {}, label, node);
-  const input = (label, obj, key, type = "text") => {
-    const i = h("input", { type, step: "any" });
-    if (type === "checkbox") i.checked = obj[key]; else i.value = obj[key] ?? ""; // campi facoltativi (es. tinta piatta): vuoti, non "undefined"
-    i.onchange = () => {
-      obj[key] = type === "checkbox" ? i.checked : type === "number" ? Number(i.value) : i.value;
-      draw();
-    };
-    return row(label, i);
-  };
-  const choice = (label, obj, key, opts) => row(label, select(opts, obj[key], v => { obj[key] = v; draw(); props(); }));
-  const same = list => Object.fromEntries(list.map(v => [v, v]));
-  const fontRow = style => {
-    const s = select(same(state.me.fonts), style.font, v => { style.font = v; draw(); props(); });
-    const b = h("button", { type: "button", className: "fontpick", title: t("Scegli il font con l'anteprima") }, "Aa");
-    b.onclick = async () => { const f = await chooseFont(style.font); if (f) { style.font = f; draw(); props(); } };
-    return row("Font", h("span", { className: "fontsel" }, s, b));
-  };
-  const out = [h("p", {}, el.type === "counter" ? "Numeratore" : el.source)];
-  if (el.type !== "image") {
-    const area = h("textarea", { value: el.content });
-    area.oninput = () => { el.content = area.value; draw(); };
-    const fields = { "": "Inserisci campo…", numeratore: "numeratore",
-      ...Object.fromEntries((state.data?.meta.columns || []).map(c => [c.name, c.name])) };
-    const add = select(fields, "", name => {
-      if (!name) return;
-      area.setRangeText(`<<${name}>>`, area.selectionStart, area.selectionEnd, "end");
-      el.content = area.value; add.value = ""; draw();
-    });
-    out.push(row("Testo (<<campo>>)", add), area);
-  }
-  if (el.type !== "counter") out.push(row("Tipo", select(TYPES, el.type, v => {
-    el.type = v;
-    if (v === "barcode") el.box.h = Math.max(el.box.h, 15);
-    draw(); props();
-  })));
-  for (const [k, l] of [["x", "X mm"], ["y", "Y mm"], ["w", "Larghezza"], ["h", "Altezza"]]) out.push(input(l, el.box, k, "number"));
-  const textual = ["text", "number", "counter"].includes(el.type);
-  if (textual) {
-    out.push(fontRow(el.style), input("Dimensione (pt)", el.style, "size", "number"),
-      choice("Allineamento", el.style, "align", { left: "Sinistra", center: "Centro", right: "Destra" }),
-      choice("Se non entra", el, "overflow", { shrink: "Riduci", wrap: "A capo", error: "Segnala errore" }),
-      );
-  }
-  if (textual || el.type === "barcode") {
-    ["C", "M", "Y", "K"].forEach((n, i) => out.push(input(n + " %", el.style.cmyk, i, "number")));
-    out.push(input("Tinta piatta (nome)", el.style, "spot"));
-  }
-  // formato numerico per ogni segnaposto del testo libero (colonne non numeriche comprese)
-  const placeholders = [...new Set([...el.content.matchAll(/<<([^<>]+)>>/g)].map(m => m[1].trim()))]
-    .filter(n => n !== "numeratore" && !(el.type === "number" && n === el.source)); // il numero principale ha i suoi controlli
-  for (const n of placeholders) {
-    const cur = el.formats?.[n];
-    const decimalIn = (state.data?.meta.columns || []).find(c => c.name === n)?.decimal_in || ",";
-    out.push(row(`<<${n}>> formato`, select(FORMATS, cur ? String(cur.decimals) : "", v => {
-      el.formats = { ...el.formats };
-      if (v === "") delete el.formats[n];
-      else el.formats[n] = { ...FORMAT_BASE, thousands: ".", decimals: Number(v), decimal_in: decimalIn };
-      draw(); props();
-    })));
-  }
-  if (el.type === "number") {
-    out.push(choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto", ",": "Virgola", " ": "Spazio" }),
-      choice("Decimale", el.format, "decimal", { ",": "Virgola", ".": "Punto" }),
-      input("N. decimali", el.format, "decimals", "number"),
-      choice("Decimale nel file", el.format, "decimal_in", { ",": "Virgola", ".": "Punto" }));
-  }
-  const counts = el.type !== "image" && el.content.includes("<<numeratore>>");
-  if (el.type === "number" || counts) out.push(input("Cifre minime (0001)", el.format, "pad", "number"));
-  if (counts) {
-    out.push(input("Inizio", el.counter, "start", "number"), input("Passo", el.counter, "step", "number"),
-      input("Ripeti per record", el.counter, "repeat", "number"),
-      choice("Migliaia", el.format, "thousands", { "": "Nessuno", ".": "Punto" }));
-  }
-  if (el.type === "barcode") out.push(choice("Simbologia", el, "symbology", same(state.me.barcodes)), input("Testo leggibile", el, "show_text", "checkbox"));
-  const del = h("button", {}, "Elimina oggetto");
-  del.onclick = () => { state.elements = state.elements.filter(e => e !== el); state.selected = null; draw(); };
-  box.replaceChildren(...out, del);
-}
-
-const payload = () => {
-  if (!state.pdf || !state.data) { toast("Carica PDF e dati"); throw new Error("incompleto"); }
-  return { pdf_id: state.pdf.id, data_id: state.data.id, images_id: state.images?.id, spec: { elements: state.elements } };
-};
-function editor() { $("#layer").hidden = false; $("#edit").hidden = true; }
-$("#edit").onclick = showPage;
-$("#preview").onclick = async () => {
-  const blob = await api("preview", { ...payload(), record: Number($("#record").value), page: pageNo() });
-  URL.revokeObjectURL($("#bg").src);
-  $("#bg").src = URL.createObjectURL(blob);
-  $("#layer").hidden = true; $("#edit").hidden = false;
-};
-$("#generate").onclick = async () => queued(await api("jobs", payload()));
-// Genera e imponi: il PDF dei dati variabili, appena pronto, diventa il PDF da imporre
-$("#toimpose").onclick = async () => {
-  const { id } = await api("jobs", payload());
-  state.jobIds.push(id);
-  loadJobs();
-  for (;;) {
-    await new Promise(r => setTimeout(r, 1000));
-    const j = (await api("jobs")).find(x => x.id === id);
-    if (!j || j.status === "failed") return toast(j?.error || "Generazione non riuscita");
-    if (j.status === "done" && j.output_id) {
-      await loadAssets();
-      form.elements.input_id.value = j.output_id;
-      imp.ops = []; imp.redo = [];
-      view("impose");
-      return toast("PDF dei dati variabili pronto: definisci l'impose");
-    }
-    toast(`Generazione dei dati variabili: ${Math.round(100 * j.done / j.pages)}%`);
-  }
-};
 function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
 
-$("#save").onclick = async () => {
-  if (!state.pdf) return toast("Carica un PDF");
-  const name = await ask("Nome del modello");
-  if (name) { await api("templates", { name, pdf_id: state.pdf.id, spec: { elements: state.elements } }); loadTemplates(); }
-};
-let saved = [], known = [];
-async function loadTemplates() {
-  saved = (await api("templates")).filter(t => !t.name.startsWith("job "));
-  for (const [id, label] of [["#tpl", "Modelli salvati"], ["#wz-tpl", "un modello salvato…"]]) {
-    $(id).replaceChildren(h("option", { value: "" }, label), ...saved.map(t => h("option", { value: t.id }, t.name)));
-  }
-}
-$("#tpl").onchange = () => {
-  const t = saved.find(t => t.id === $("#tpl").value);
-  const pdf = t && known.find(a => a.id === t.pdf_id);
-  if (!pdf) return t && toast("Il PDF del modello è scaduto");
-  Object.assign(state, { pdf, elements: structuredClone(t.spec.elements), selected: null });
-  $("#page").value = 1; showPage(); draw(); files();
-};
+let known = [];
 async function loadAssets() {
   known = await api("assets");
   fillFiles(known);
 }
-$("#bleedbtn").onclick = () => {
-  if (!state.pdf) return toast("Carica un PDF");
-  const f = $("#bleeddlg form");
-  if (prefs.bleed >= 0.5) f.elements.mm.value = prefs.bleed;
-  f.elements.mode.value = prefs.bleed_mode;
-  $("#bleeddlg").showModal();
-};
-$("#bleeddlg").onclose = async () => {
-  if ($("#bleeddlg").returnValue !== "ok") return;
-  const f = $("#bleeddlg form");
-  const next = await api("bleed", { pdf_id: state.pdf.id, mode: f.elements.mode.value, mm: Number(f.elements.mm.value) });
-  // gli oggetti restano fermi rispetto al rifilo
-  for (const el of state.elements) {
-    const a = state.pdf.meta.pages[el.page - 1].trim, b = next.meta.pages[el.page - 1].trim;
-    Object.assign(el.box, { x: round(el.box.x + b[0] - a[0]), y: round(el.box.y + b[1] - a[1]) });
-  }
-  state.pdf = next;
-  showPage(); draw(); files(); loadAssets();
-};
-
 let outputs = 0, lastJobs = [];
 // desktop: solo i PDF del lavoro aperto
 const currentJobs = () => (isDesk ? lastJobs.filter(j => state.jobIds.includes(j.id)) : lastJobs);
@@ -526,49 +266,9 @@ async function savePdf(id) {
   const r = await desk.save_pdf(id);
   if (r.error) toast(r.error); else if (r.saved) toast("PDF salvato in " + r.saved);
 }
-// Esporta: il PDF/VT è proposto solo se il documento deriva da dati variabili
-function vtDialog(info) {
-  const d = $("#vtdlg"), opts = $("#vtopts");
-  const sel = d.querySelector("[name=vtprofile]");
-  fillProfileSelect(sel, info.profiles, prefs.icc);
-  const auto = sel.options[0];
-  if (info.source_profile) auto.textContent = `${t("Automatico: profilo del PDF, altrimenti sRGB")} — ${info.source_profile}`;
-  d.querySelector("[name=vtmode][value=pdf]").checked = true;
-  opts.hidden = true;
-  const box = $("#vtcols");
-  box.replaceChildren(...(info.columns.length ? [h("b", {}, t("Dati da inserire in ogni parte")), h("br")] : []),
-    ...info.columns.slice(0, 20).flatMap(c => [h("label", { className: "chk" }, h("input", { type: "checkbox", value: c }), " " + c), " "]));
-  if (!info.data_ok) box.textContent = t("I dati di origine non sono più disponibili: genera di nuovo il PDF");
-  d.onchange = e => { if (e.target.name === "vtmode") opts.hidden = e.target.value !== "vt"; };
-  d.returnValue = "";
-  return new Promise(resolve => {
-    d.onclose = () => {
-      if (d.returnValue !== "ok") return resolve(null);
-      const vt = d.querySelector("[name=vtmode]:checked").value === "vt";
-      resolve(vt ? { vt, profile: sel.value, columns: [...box.querySelectorAll("input:checked")].map(i => i.value) } : { vt });
-    };
-    d.showModal();
-  });
-}
-$("#vtok").onclick = () => $("#vtdlg").close("ok");
-$("#vtcancel").onclick = () => $("#vtdlg").close();
-async function exportPdf(id) {
-  let info = {};
-  try { info = await api(`vt/info?asset=${id}`); } catch { /* senza informazioni: PDF normale */ }
-  if (!info.eligible) return savePdf(id);
-  const c = await vtDialog(info);
-  if (!c) return;
-  if (!c.vt) return savePdf(id);
-  try {
-    const r = await api("vt/export", { asset: id, columns: c.columns, profile: c.profile });
-    if (r.warnings.length) toast(r.warnings.join(" · "));
-    await savePdf(r.id);
-    loadAssets();
-  } catch { /* api() ha già mostrato l'errore */ }
-}
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-save]");
-  if (b) exportPdf(b.dataset.save);
+  if (b) savePdf(b.dataset.save);
 });
 $("#savepdf").onclick = async () => {
   await loadJobs();
@@ -576,13 +276,13 @@ $("#savepdf").onclick = async () => {
   if (!j) return toast("Genera prima il PDF");
   if (j.status === "failed") return toast(j.error || "Generazione non riuscita");
   if (!j.output_id) return toast("PDF in preparazione: attendi qualche secondo");
-  exportPdf(j.output_id);
+  savePdf(j.output_id);
 };
 // Chiudi: un solo lavoro in memoria. Nel desktop cancella i file del lavoro; sul server azzera solo la vista
 async function closeWork() {
-  if ((state.pdf || state.jobIds.length) && !(await askYes("Chiudere il lavoro? I PDF non esportati andranno persi."))) return;
+  if ((state.jobIds.length || val("input_id")) && !(await askYes("Chiudere il lavoro? I PDF non esportati andranno persi."))) return;
   if (isDesk) await api("desktop/close", {});
-  Object.assign(state, { pdf: null, data: null, images: null, elements: [], selected: null, jobIds: [] });
+  Object.assign(state, { pdf: null, jobIds: [] });
   resetImpose();
   await loadAssets(); loadJobs();
   openWizard();

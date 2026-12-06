@@ -1,4 +1,8 @@
-# VDP Studio
+# Impose
+
+Applicazione per l'**imposizione** e la gestione delle pagine dei PDF (N-up, cut & stack, step & repeat, punto metallico, brossura, tile, abbondanze, segni di taglio, annulla booklet, divisione, monitor pagine).
+Fa parte della stessa famiglia di prodotti di **VDP** (repository `Fabio-Cicci/VDP`), che si occupa dei dati variabili.
+Il nome è provvisorio. Le due applicazioni condividono piattaforma (accesso, clienti, licenze, quote, font, app desktop) e sono ora codice separato: ciascuna ha il proprio repository, test e build. Nessuna build automatica su GitHub: la compilazione si fa in locale (`packaging/`).
 
 ## Installazione (VPS Linux con Docker, dominio puntato al server)
 
@@ -37,14 +41,12 @@ docker compose exec db pg_dump -U postgres vdp > vdp.sql   # più il volume `fil
 
 ## Limiti attuali
 
-- Barcode: Code128, GS1-128, Code39, EAN-13/8, UPC-A, ITF, QR. Mancano DataMatrix, PDF417, Aztec (richiedono libzint).
 - I font non incorporati nel PDF caricato vengono segnalati all'upload con un font installato simile (tabella di equivalenze Arial→Arimo, Times→Tinos, Courier→Cousine, Calibri→Carlito, Cambria→Caladea, Georgia→Gelasio, Garamond→EB Garamond, Myriad→Source Sans; poi similarità del nome). Non bloccano il lavoro.
 - Annotazioni e campi modulo dei PDF non vengono riportati nell'impose.
 - Docker e il driver psycopg reale non sono ancora stati provati: fare un collaudo sul VPS.
 - Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
-- Tinte piatte come colore Separation con CMYK di riferimento; niente PDF/VT, .xls.
-- Impose: mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.
-- Le sequenze salvate di impose restano nel browser.
+- Mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.
+- Le sequenze salvate restano nel browser.
 - Pagamenti non collegati; i limiti si cambiano nella tabella `plans`.
 - Un utente appartiene a un solo cliente.
 - Dopo un reset password le sessioni già aperte restano valide fino alla scadenza (12 h).
@@ -65,7 +67,7 @@ Il driver in `tests/shim` sostituisce psycopg solo nei test offline.
 - Prova offline: 10 giorni dal primo avvio senza collegarsi al server (`VDP_TRIAL_DAYS`, 0 = nessuna prova). Un orologio riportato indietro chiude la prova. Limite: cancellando la cartella dati (database compreso) la prova riparte.
 - Accesso automatico (versione di prova): niente credenziali, si entra con un titolare locale e una password casuale mai mostrata. `VDP_AUTO_LOGIN=0` riattiva la schermata di accesso per la versione definitiva.
 - Desktop: un solo lavoro in memoria. **Salva** chiede dove salvare il PDF generato (dialogo nativo, `window.pywebview.api.save_pdf`); **Chiudi** e **Nuovo lavoro** cancellano i file del lavoro aperto, come ogni avvio. Niente modelli né sequenze salvati.
-- Lavori salvati (desktop): **Salva** crea un file `.vdp` (ZIP con `project.json` e tutti i file usati: PDF, dati, immagini, PDF inseriti o sovrapposti); **Apri…** lo reimporta con gli stessi controlli del caricamento e ripristina editor, impostazioni impose e operazioni sulle pagine. **Esporta PDF** salva il PDF generato.
+- Lavori salvati (desktop): **Salva** crea un file `.impose` (ZIP con `project.json` e tutti i file usati: PDF e PDF inseriti o sovrapposti); **Apri…** lo reimporta con gli stessi controlli del caricamento e ripristina impostazioni e operazioni sulle pagine. **Esporta PDF** salva il PDF generato.
 - Font: oltre a quelli del progetto (`fonts-ofl/`, incluso il predefinito DejaVuSans) si usano i font installati sul computer o sul server (macOS: `/System/Library/Fonts`, `/Library/Fonts`, `~/Library/Fonts`; Windows: cartelle Fonts di sistema e dell'utente; Linux: `/usr/share/fonts`). Solo TrueType incorporabili (`.ttf`, `.ttc`): esclusi CFF/`.otf` e font con licenza "solo anteprima". `FONT_DIRS` (separatore `os.pathsep`) sostituisce l'elenco.
 - Senza licenza attiva l'app è in sola lettura: i comandi di scrittura sono disattivati e il server risponde 402.
 - Token firmato valido 60 giorni dall'ultimo rinnovo online; oltre, il client passa in sola lettura.

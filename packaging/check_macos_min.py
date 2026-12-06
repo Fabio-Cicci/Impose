@@ -1,7 +1,7 @@
 """Versione minima di macOS di ogni binario nell'app (LC_BUILD_VERSION / LC_VERSION_MIN_MACOSX).
 
-Uso: python packaging/check_macos_min.py "dist/VDP Studio.app" 10.15   # esce con 1 se un binario richiede di più
-     python packaging/check_macos_min.py "dist/VDP Studio.app" report  # solo elenco
+Uso: python packaging/check_macos_min.py "dist/Impose.app" 10.15   # esce con 1 se un binario richiede di più
+     python packaging/check_macos_min.py "dist/Impose.app" report  # solo elenco
 """
 import subprocess
 import sys

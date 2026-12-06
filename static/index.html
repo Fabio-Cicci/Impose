@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VDP Studio</title>
+<title>Impose</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <form id="auth" class="auth-card" hidden>
-  <h1>VDP Studio</h1>
+  <h1>Impose</h1>
   <input name="email" type="email" placeholder="Email" required>
   <input name="password" type="password" placeholder="Password" required>
   <input name="company" placeholder="Azienda" id="company" hidden>
@@ -32,18 +32,11 @@
     <form id="licform"><input name="key" placeholder="VDP-XXXX-XXXX-XXXX-XXXX" autocomplete="off" required><button class="primary">Attiva</button></form>
   </section>
   <header>
-    <span class="logo">VDP Studio</span>
+    <span class="logo">Impose</span>
     <button id="newjob" class="primary wr">+ Nuovo lavoro</button>
-    <button class="openproject deskonly" title="Apri un lavoro salvato (.vdp)">Apri…</button>
-    <button id="saveproject" class="deskonly" title="Salva il lavoro (.vdp) per riaprirlo e modificarlo">Salva</button>
+    <button class="openproject deskonly" title="Apri un lavoro salvato (.impose)">Apri…</button>
+    <button id="saveproject" class="deskonly" title="Salva il lavoro (.impose) per riaprirlo e modificarlo">Salva</button>
     <button id="closejob" title="Chiudi il lavoro e libera la memoria">Chiudi</button>
-    <button data-view="vdp" class="primary">Dati variabili</button><button data-view="impose">Impose e pagine</button>
-    <label class="btn wr">Cambia dati<input type="file" id="up-data" accept=".csv,.txt,.xlsx" hidden></label>
-    <label class="btn wr">Immagini ZIP<input type="file" id="up-images" accept=".zip" hidden></label>
-    <select id="tpl" class="wr multi"><option value="">Modelli salvati</option></select>
-    <button id="save" class="wr multi">Salva modello</button>
-    <button id="generate" class="primary wr">Genera PDF</button>
-    <button id="toimpose" class="wr" title="Genera il PDF dei dati variabili e aprilo in Impose">Genera e imponi →</button>
     <button id="savepdf" title="Salva il PDF generato">Esporta PDF</button>
     <button id="termsbtn" class="deskonly" title="Rileggi le condizioni d'uso">Condizioni</button>
     <button id="prefsbtn" title="Preferenze" aria-label="Preferenze">⚙</button>
@@ -51,35 +44,7 @@
     <button id="invite" class="wr" hidden>Invita</button>
     <button id="logout">Esci</button>
   </header>
-  <aside id="left">
-    <h2>Campi</h2><p id="files">Carica PDF e dati.</p>
-    <button id="copies" class="wr" hidden>Numero di copie…</button>
-    <div id="columns"></div>
-    <div class="field" draggable="true" data-counter>Numeratore<br><small>&lt;&lt;numeratore&gt;&gt;</small></div>
-  </aside>
-  <main id="main">
-    <nav>
-      Pagina <input id="page" type="number" min="1" value="1">
-      Record <input id="record" type="number" min="1" value="1">
-      Zoom <select id="zoom"><option value="fit" selected>Adatta</option><option value="0.5">50%</option><option value="1">100%</option><option value="2">200%</option><option value="3">300%</option></select>
-      <button id="preview">Anteprima</button>
-      <button id="bleedbtn">Abbondanze…</button>
-      <button id="edit" hidden>Torna all'editor</button>
-    </nav>
-    <dialog id="bleeddlg"><form method="dialog">
-      <p><b>Abbondanze del PDF</b></p>
-      <label>Misura mm <input name="mm" type="number" step="0.5" min="0.5" max="20" value="3"></label>
-      <label>Metodo <select name="mode"><option value="existing">Il PDF le include già (definisci il rifilo)</option>
-        <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
-      <button value="ok" class="primary">Applica</button> <button value="no">Annulla</button>
-    </form></dialog>
-    <div id="stage"><img id="bg" alt=""><div id="trim" hidden></div><div id="layer"></div></div>
-  </main>
-  <aside id="right">
-    <h2>Proprietà</h2><div id="props">Seleziona un oggetto.</div>
-    <h2>Lavori</h2><div class="jobs"></div>
-  </aside>
-  <div id="iview" hidden>
+  <div id="iview">
     <aside id="ileft">
       <h2>Pagine</h2>
       <input id="range" placeholder="1-3,5,ultima · pari · dispari">
@@ -212,28 +177,21 @@
   </div>
 </div>
 <div id="wizard" hidden>
-  <div class="wz-top"><span class="logo">VDP Studio</span>
-    <div><button id="wz-cancel">Torna al lavoro</button><button id="wz-impose">Impose e pagine</button><button id="wz-logout">Esci</button></div></div>
+  <div class="wz-top"><span class="logo">Impose</span>
+    <div><button id="wz-cancel">Torna al lavoro</button><button id="wz-logout">Esci</button></div></div>
   <div class="wz-body">
-    <ol class="steps"><li data-step="1">PDF</li><li data-step="2">Dati</li><li data-step="3">Editor</li></ol>
     <section id="step1">
-      <h1>Nuovo lavoro</h1><p>Inizia dal PDF che farà da base grafica.</p>
+      <h1>Nuovo lavoro</h1><p>Scegli il PDF da imporre.</p>
       <label class="drop" data-kind="pdf"><input type="file" id="wz-pdf" accept=".pdf"><em>PDF</em><strong>Trascina qui il PDF</strong><span>oppure clicca per sceglierlo</span></label>
-      <div class="saved multi">oppure riparti da <select id="wz-tpl"></select></div>
+      <div class="saved">oppure <button type="button" id="wz-sample">crea un PDF di prova</button></div>
       <div class="saved deskonly">oppure <button type="button" class="openproject">Apri un lavoro salvato…</button></div>
-    </section>
-    <section id="step2" hidden>
-      <h1>Ora i dati variabili</h1><p>L'editor si apre appena il file è stato analizzato. Il file è facoltativo: per un solo numeratore bastano le copie.</p>
-      <div class="chosen"><img id="wz-thumb" alt=""><div><b id="wz-name"></b><small id="wz-size"></small></div><button id="wz-back">Cambia PDF</button></div>
-      <label class="drop" data-kind="data"><input type="file" id="wz-data" accept=".csv,.txt,.xlsx"><em>XLS</em><strong>Trascina qui Excel o CSV</strong><span>.xlsx, .csv o .txt · prima riga con i nomi dei campi</span></label>
-      <form id="wz-nodata" class="saved">oppure senza file: <label>copie <input name="copies" type="number" min="1" max="100000" value="100" required></label> <button>Continua senza dati</button></form>
     </section>
   </div>
 </div>
 <!-- condizioni d'uso dell'app desktop: al primo avvio e a ogni nuova versione -->
 <div id="terms" hidden>
   <div class="terms-box" role="dialog" aria-modal="true" aria-labelledby="terms-title">
-    <h1 id="terms-title">Condizioni d'uso di VDP Studio</h1>
+    <h1 id="terms-title">Condizioni d'uso di Impose</h1>
     <div id="terms-text" tabindex="0"></div>
     <p id="terms-hint">Scorri il testo fino in fondo per poter accettare.</p>
     <div id="terms-accept-box">
@@ -292,23 +250,9 @@
   <label>Abbondanza predefinita<span class="u"></span> <input name="bleed" type="number" min="0" step="any"></label>
   <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
     <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
-  <label>Profilo colore PDF/VT <select name="icc"></select></label>
-  <label id="iccrow" hidden><span class="btn" onclick="this.querySelector('input').click()">Aggiungi profilo (.icc)…<input type="file" id="up-icc" accept=".icc,.icm" hidden></span>
-    <button type="button" id="iccdel" hidden>Elimina profilo</button></label>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
-</dialog>
-<dialog id="vtdlg">
-  <h2>Esporta PDF</h2>
-  <label><input type="radio" name="vtmode" value="pdf" checked> PDF normale</label>
-  <label><input type="radio" name="vtmode" value="vt"> PDF/VT (dati variabili)</label>
-  <div id="vtopts" hidden>
-    <label>Profilo colore <select name="vtprofile"></select></label>
-    <p id="vtcols" class="hint"></p>
-    <p class="hint">Un record (o un foglio, se è imposto) per ogni parte del documento. Struttura PDF/VT-1 compatibile, da verificare con il tuo preflight.</p>
-  </div>
-  <div class="dlg-f"><button id="vtcancel">Annulla</button><button id="vtok" class="primary">Esporta</button></div>
 </dialog>
 <dialog id="sampledlg">
   <h2>PDF di prova</h2>

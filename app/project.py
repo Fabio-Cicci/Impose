@@ -1,4 +1,4 @@
-"""File di lavoro .vdp: un ZIP con project.json e tutti i file usati, per riaprire e modificare un lavoro.
+"""File di lavoro .impose: un ZIP con project.json e tutti i file usati, per riaprire e modificare un lavoro.
 
 Nel JSON i riferimenti ai file sono {"$asset": id}. Al salvataggio diventano {"$file": "files/…"};
 all'apertura i file vengono reimportati (stessi controlli del caricamento) e i riferimenti tornano
@@ -11,7 +11,7 @@ from pathlib import Path, PurePosixPath
 
 from . import db, storage
 
-FORMAT, VERSION = "vdp-studio", 1
+FORMAT, VERSION = "impose", 1
 MANIFEST = "project.json"
 MAX_FILES = 200
 MAX_BYTES = 4 << 30  # 4 GB non compressi: oltre, file sospetto o non nostro
@@ -68,7 +68,7 @@ def unpack(tenant: str, src: Path, ingest) -> dict:
     try:
         z = zipfile.ZipFile(src)
     except (OSError, zipfile.BadZipFile) as e:
-        raise ProjectError("Non è un file di lavoro di VDP Studio") from e
+        raise ProjectError("Non è un file di lavoro di Impose") from e
     with z:
         infos = {i.filename: i for i in z.infolist()}
         if len(infos) > MAX_FILES + 1 or sum(i.file_size for i in infos.values()) > MAX_BYTES:
@@ -76,11 +76,11 @@ def unpack(tenant: str, src: Path, ingest) -> dict:
         try:
             body = json.loads(z.read(MANIFEST))
         except (KeyError, ValueError) as e:
-            raise ProjectError("Non è un file di lavoro di VDP Studio") from e
+            raise ProjectError("Non è un file di lavoro di Impose") from e
         if not isinstance(body, dict) or body.get("format") != FORMAT:
-            raise ProjectError("Non è un file di lavoro di VDP Studio")
+            raise ProjectError("Non è un file di lavoro di Impose")
         if int(body.get("version", 0)) > VERSION:
-            raise ProjectError("Lavoro salvato con una versione più recente di VDP Studio: aggiorna l'app")
+            raise ProjectError("Lavoro salvato con una versione più recente di Impose: aggiorna l'app")
         imported: dict[str, dict] = {}
 
         def to_asset(ref):
@@ -92,9 +92,9 @@ def unpack(tenant: str, src: Path, ingest) -> dict:
                 name = Path(str(ref.get("name") or parts[1])).name
                 # i PDF generati tornano come PDF normali: si impongono, si rigenerano
                 kind = {"output": "pdf"}.get(ref.get("kind"), ref.get("kind"))
-                if kind not in ("pdf", "data", "images"):
+                if kind != "pdf":
                     raise ProjectError("File di lavoro danneggiato")
-                suffix = Path(name).suffix.lower() if kind == "data" else {"pdf": ".pdf", "images": ".zip"}[kind]
+                suffix = ".pdf"
                 path = storage.new_path(tenant, suffix)
                 with z.open(arc) as fin, path.open("wb") as fout:
                     shutil.copyfileobj(fin, fout, 1 << 20)

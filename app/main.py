@@ -7,7 +7,6 @@ import tempfile
 import threading
 import time
 import uuid
-import zipfile
 from collections import defaultdict
 from functools import wraps
 from pathlib import Path
@@ -22,9 +21,8 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, data, db, desktop_gate, engine, license_server, mailer, pagetools, storage, vt
+from . import auth, db, desktop_gate, engine, license_server, mailer, pagetools, storage
 from .impose import Impose, Layout, impose
-from .pages import sequence
 
 raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
 
@@ -160,10 +158,10 @@ async def forgot(request):
               "VALUES (%s,%s,now()+interval '1 hour')", (auth.token_hash(token), u[0]["id"]))
     if token:
         link = f"{os.environ.get('BASE_URL', 'http://localhost:8000')}/#reset={token}"
-        text = (f"Per reimpostare la password di VDP Studio apri questo link (valido un'ora):\n\n{link}\n\n"
+        text = (f"Per reimpostare la password di Impose apri questo link (valido un'ora):\n\n{link}\n\n"
                 "Se non l'hai richiesto tu, ignora questo messaggio.")
         try:
-            await run_in_threadpool(mailer.send, email, "Reimposta la password di VDP Studio", text)
+            await run_in_threadpool(mailer.send, email, "Reimposta la password di Impose", text)
         except Exception:
             fail("Invio email non riuscito, riprova più tardi", 503)
     return JSONResponse({"ok": True})
@@ -194,8 +192,7 @@ async def me(request):
                  "AND created_at>=date_trunc('month',now())")[0]["n"]
         space = q("SELECT coalesce(sum(bytes),0) AS n FROM assets")[0]["n"]
     return JSONResponse({"role": request.state.role, **plan, "used_pages": int(used),
-                         "used_storage": int(space), "fonts": engine.font_names(),
-                         "barcodes": list(engine.BARCODES)})
+                         "used_storage": int(space), "fonts": engine.font_names()})
 
 
 @private
@@ -238,22 +235,14 @@ def inspect(kind: str, path: Path, name: str, password: str = "") -> dict:
             for f in fonts if not f["embedded"]
         ]
         return {"pages": engine.check_pdf(path), "fonts": fonts, "warnings": warnings}
-    if kind == "data":
-        return data.analyze(path.read_bytes(), name)
-    if not zipfile.is_zipfile(path):
-        raise engine.RenderError("Serve un archivio ZIP")
-    with zipfile.ZipFile(path) as z:
-        if len(z.infolist()) > 20_000 or sum(i.file_size for i in z.infolist()) > 1_000_000_000:
-            raise engine.RenderError("ZIP troppo grande")
-        return {"files": len(z.infolist())}
 
 
 @private
 async def upload(request):
     kind = request.path_params["kind"]
-    suffix = {"pdf": ".pdf", "data": "", "images": ".zip"}.get(kind)
-    if suffix is None:
+    if kind != "pdf":
         fail("Tipo non valido", 404)
+    suffix = ".pdf"
     if not request.headers.get("content-length"):
         fail("Lunghezza richiesta", 411)
     async with request.form(max_files=1) as form:
@@ -262,8 +251,6 @@ async def upload(request):
             fail("File mancante")
         name = Path(f.filename).name
         password = str(form.get("password", ""))[:200]  # solo PDF protetti; non viene salvata
-        if kind == "data":
-            suffix = Path(name).suffix.lower() if Path(name).suffix.lower() in (".csv", ".txt", ".xlsx") else ""
         path = storage.new_path(request.state.tenant, suffix)
         with path.open("wb") as out:
             while chunk := await f.read(1 << 20):
@@ -389,139 +376,6 @@ async def split(request):
     return JSONResponse({"parts": out})
 
 
-def vt_origin(t, output_id):
-    """Se l'output deriva da dati variabili: (lavoro vdp, lavoro impose o None). Altrimenti errore."""
-    out = as_uuid(output_id)
-    with db.tx("API", t) as q:
-        job = q("SELECT * FROM jobs WHERE output_id=%s", (out,))
-        if not job:
-            fail("Lavoro non trovato", 404)
-        job = job[0]
-        if job["kind"] == "vdp":
-            return job, None
-        vdp = q("SELECT * FROM jobs WHERE kind='vdp' AND output_id=%s", (str(job["input_id"]),))
-    if not vdp:
-        fail("Il PDF/VT è disponibile solo per documenti creati con dati variabili", 409)
-    return vdp[0], job
-
-
-def vt_columns(t, vdp):
-    """Colonne e numero di record dei dati; None se il file dei dati è scaduto."""
-    try:
-        a = asset(t, vdp["data_id"], "data")
-    except HTTPException:
-        return None, None
-    cols, rows = data.read_table(Path(a["path"]).read_bytes(), a["name"])
-    return cols, rows
-
-
-@private
-async def vt_info(request):
-    t = request.state.tenant
-    out = request.query_params.get("asset")
-    try:
-        vdp, imp = vt_origin(t, out)
-    except HTTPException as e:
-        if e.status_code == 409:
-            return JSONResponse({"eligible": False})
-        raise
-    cols, rows = await run_in_threadpool(vt_columns, t, vdp)
-    src = asset(t, vdp["input_id"], "pdf", "output")
-    intent = await run_in_threadpool(vt.source_intent, Path(src["path"]))
-    return JSONResponse({
-        "eligible": True, "imposed": bool(imp), "columns": cols or [], "data_ok": cols is not None,
-        "records": len(rows) if rows is not None else None,
-        "source_profile": intent[2] if intent else None, "profiles": vt.list_profiles(t),
-    })
-
-
-@private
-async def vt_export(request):
-    t = request.state.tenant
-    b = await body(request)
-    vdp, imp = vt_origin(t, b.get("asset"))
-    out_asset = asset(t, b.get("asset"), "output")
-    cols, rows = await run_in_threadpool(vt_columns, t, vdp)
-    chosen = [c for c in (b.get("columns") or []) if isinstance(c, str)][: vt.MAX_COLUMNS]
-    choice = str(b.get("profile") or "auto")
-    src = asset(t, vdp["input_id"], "pdf", "output")
-    if rows is None:
-        fail("I dati di origine non sono più disponibili: genera di nuovo il PDF")
-    records = len(rows)
-    per_record = vdp["pages"] // records
-
-    def run():
-        if choice == "auto":
-            found = vt.source_intent(Path(src["path"]))
-            icc, cid, cond = found if found else (*vt.load_profile(t, "srgb"),)
-        else:
-            icc, cid, cond = vt.load_profile(t, choice)
-        used: set = set()
-        keys = {c: vt.key_name(c, used) for c in chosen if c in cols}
-        idx = [cols.index(c) for c in keys]
-
-        def record_dpm(r):
-            return {"Record": r + 1, **{keys[c]: rows[r][i] for c, i in zip(keys, idx)}}
-
-        leaves = []
-        if imp:
-            params = Impose.model_validate(imp["params"])
-            paths = {"": Path(asset(t, imp["input_id"], "pdf", "output")["path"])}
-            for aid in {o.input_id for o in params.ops if o.op == "insert"} | {o.input_id for o in params.overlays}:
-                paths[aid] = Path(asset(t, aid, "pdf", "output")["path"])
-            sides = vt.impose_records(paths.__getitem__, params, per_record)
-            for k, recs in enumerate(sides):
-                dpm = {"Sheet": k + 1}
-                if recs:
-                    dpm.update({"RecordFrom": recs[0] + 1, "RecordTo": recs[-1] + 1})
-                    if len(recs) == 1:
-                        dpm.update(record_dpm(recs[0]))
-                leaves.append({"start": k, "end": k, "dpm": dpm})
-        else:
-            for r in range(records):
-                leaves.append({"start": r * per_record, "end": (r + 1) * per_record - 1, "dpm": record_dpm(r)})
-        dst = storage.new_path(t, ".pdf")
-        try:
-            vt.build(Path(out_asset["path"]), dst, leaves, icc, cond, cid, Path(out_asset["name"]).stem)
-            return dst, vt.content_warnings(Path(out_asset["path"]), vt.icc_info(icc)["n"]), cond
-        except Exception:
-            dst.unlink(missing_ok=True)
-            raise
-
-    dst, warnings, cond = await guarded(run)
-    name = f"{Path(out_asset['name']).stem} (PDF-VT).pdf"
-    aid = storage.register("API", t, "output", dst, name, {"pages": [], "count": out_asset["meta"].get("count", 0)})
-    return JSONResponse({"id": aid, "name": name, "warnings": warnings, "profile": cond})
-
-
-@private
-async def icc_profiles(request):
-    t = request.state.tenant
-    if request.method == "GET":
-        return JSONResponse({"profiles": vt.list_profiles(t)})
-    if request.state.role != "owner":
-        fail("Solo il titolare può gestire i profili", 403)
-    if request.method == "DELETE":
-        b = await body(request)
-        try:
-            vt.delete_profile(t, b.get("id"))
-        except engine.RenderError as e:
-            fail(str(e))
-        return JSONResponse({"profiles": vt.list_profiles(t)})
-    if not request.headers.get("content-length"):
-        fail("Lunghezza richiesta", 411)
-    async with request.form(max_files=1) as form:
-        f = form.get("file")
-        if not getattr(f, "filename", None):
-            fail("File mancante")
-        raw = await f.read(vt.MAX_ICC + 1)
-    try:
-        added = await run_in_threadpool(vt.add_profile, t, raw, Path(f.filename).name)
-    except engine.RenderError as e:
-        fail(str(e))
-    return JSONResponse({"added": added, "profiles": vt.list_profiles(t)})
-
-
 @private
 async def font_file(request):
     """Il font come TTF singolo, per l'anteprima nella finestra «Scegli font»."""
@@ -622,67 +476,10 @@ async def page_png(request):
     return Response(png, media_type="image/png")
 
 
-def parse_spec(raw) -> engine.Spec:
-    try:
-        return engine.Spec.model_validate(raw)
-    except ValidationError as e:
-        err = e.errors()[0]
-        fail(f"Modello non valido: {'.'.join(map(str, err['loc']))}: {err['msg']}")
-
-
-def inputs(tenant, b):
-    pdf = asset(tenant, b.get("pdf_id"), "pdf")
-    engine.check_pdf(Path(pdf["path"]))
-    table = asset(tenant, b.get("data_id"), "data")
-    zipped = asset(tenant, b["images_id"], "images") if b.get("images_id") else None
-    return pdf, table, zipped
-
-
-@private
-async def preview(request):
-    b = await body(request)
-    spec = parse_spec(b.get("spec"))
-    pdf, table, zipped = inputs(request.state.tenant, b)
-    index, page = page_number(b.get("record")) - 1, page_number(b.get("page"))
-
-    def run():
-        cols, rows = data.read_table(Path(table["path"]).read_bytes(), table["name"])
-        i = min(index, len(rows) - 1)
-        with tempfile.TemporaryDirectory() as td:
-            out = Path(td) / "o.pdf"
-            engine.render(Path(pdf["path"]), spec, cols, [rows[i]], out,
-                          Path(zipped["path"]) if zipped else None, first_index=i)
-            return rasterize(out, page)
-
-    try:
-        return Response(await run_in_threadpool(run), media_type="image/png")
-    except ValueError as e:
-        fail(str(e))
-    except RasterError:
-        fail("Anteprima non disponibile")
-
-
-@private
-async def templates(request):
-    t = request.state.tenant
-    if request.method == "POST":
-        b = await body(request)
-        spec = parse_spec(b.get("spec"))
-        pdf = asset(t, b.get("pdf_id"), "pdf")
-        with db.tx("API", t) as q:
-            tid = q("INSERT INTO templates(tenant_id,name,pdf_id,spec) VALUES (%s,%s,%s,%s::jsonb) RETURNING id",
-                    (t, str(b.get("name") or "Senza nome")[:100], pdf["id"], spec.model_dump_json()))[0]["id"]
-        return JSONResponse({"id": str(tid)})
-    with db.tx("API", t) as q:
-        r = q("SELECT id,name,pdf_id,spec FROM templates ORDER BY name LIMIT 200")
-    return JSONResponse([{**x, "id": str(x["id"]), "pdf_id": str(x["pdf_id"])} for x in r])
-
-
-def enqueue(tenant, kind, input_id, pages, params, template_id=None, data_id=None) -> str:
+def enqueue(tenant, input_id, pages, params) -> str:
     with db.tx("API", tenant) as q:
-        return str(q("INSERT INTO jobs(tenant_id,kind,template_id,input_id,data_id,params,pages) "
-                     "VALUES (%s,%s,%s,%s,%s,%s::jsonb,%s) RETURNING id",
-                     (tenant, kind, template_id, input_id, data_id, json.dumps(params), pages))[0]["id"])
+        return str(q("INSERT INTO jobs(tenant_id,kind,input_id,params,pages) VALUES (%s,'impose',%s,%s::jsonb,%s) RETURNING id",
+                     (tenant, input_id, json.dumps(params), pages))[0]["id"])
 
 
 def impose_inputs(tenant, b):
@@ -806,28 +603,19 @@ async def jobs(request):
         return JSONResponse([{**x, "id": str(x["id"]),
                               "output_id": x["output_id"] and str(x["output_id"])} for x in r])
     b = await body(request)
-    if b.get("kind") == "impose":
-        src, params, resolve = impose_inputs(t, b)
+    src, params, resolve = impose_inputs(t, b)
 
-        def count():
-            job = Layout(resolve, params)  # valida layout e formati prima di accodare
-            try:
-                if job.sides:
-                    job.add_side(0)
-                return job.total
-            finally:
-                job.close()
+    def count():
+        job = Layout(resolve, params)  # valida layout e formati prima di accodare
+        try:
+            if job.sides:
+                job.add_side(0)
+            return job.total
+        finally:
+            job.close()
 
-        pages = await guarded(count)
-        return JSONResponse({"id": enqueue(t, "impose", src["id"], pages, params.model_dump())})
-    spec = parse_spec(b.get("spec"))
-    pdf, table, zipped = inputs(t, b)
-    with db.tx("API", t) as q:  # il modello viene congelato insieme al lavoro
-        tid = q("INSERT INTO templates(tenant_id,name,pdf_id,spec) VALUES (%s,%s,%s,%s::jsonb) RETURNING id",
-                (t, f"job {pdf['name']}"[:100], pdf["id"], spec.model_dump_json()))[0]["id"]
-    params = {"spec": spec.model_dump(), "images_id": str(zipped["id"]) if zipped else None}
-    pages = table["meta"]["records"] * len(pdf["meta"]["pages"])
-    return JSONResponse({"id": enqueue(t, "vdp", pdf["id"], pages, params, tid, table["id"])})
+    pages = await guarded(count)
+    return JSONResponse({"id": enqueue(t, src["id"], pages, params.model_dump())})
 
 
 @private
@@ -867,9 +655,6 @@ app = Starlette(
         Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
-        Route("/api/vt/info", vt_info),
-        Route("/api/vt/export", vt_export, methods=["POST"]),
-        Route("/api/icc", icc_profiles, methods=["GET", "POST", "DELETE"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
@@ -881,8 +666,6 @@ app = Starlette(
         Route("/api/assets", assets),
         Route("/api/assets/{id}/page/{page}", page_png),
         Route("/api/assets/{id}/download", download),
-        Route("/api/preview", preview, methods=["POST"]),
-        Route("/api/templates", templates, methods=["GET", "POST"]),
         Route("/api/jobs", jobs, methods=["GET", "POST"]),
         Route("/api/impose/preview", impose_preview, methods=["POST"]),
         Route("/api/impose/thumbs", impose_thumbs, methods=["POST"]),

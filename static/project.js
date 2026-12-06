@@ -1,4 +1,4 @@
-// File di lavoro .vdp (solo app desktop): Salva e Apri con i dialoghi di sistema.
+// File di lavoro .impose (solo app desktop): Salva e Apri con i dialoghi di sistema.
 // I file sono riferimenti {$asset: id}: l'app li copia nello ZIP e all'apertura li reimporta con nuovi id.
 const desk = () => window.pywebview?.api;
 const ref = a => (a ? { $asset: a.id } : null);
@@ -12,20 +12,12 @@ function projectState() {
   }
   for (const n of ["input_id", "overlay_id"]) fields[n] = fields[n] ? { $asset: fields[n] } : "";
   return {
-    view: $("#iview").hidden ? "vdp" : "impose",
-    editor: {
-      pdf: ref(state.pdf), data: ref(state.data), images: ref(state.images), elements: state.elements,
-      columnTypes: state.data?.meta.columns.map(c => c.type) ?? [],
-      page: pageNo(), record: Number($("#record").value) || 1,
-    },
     impose: { fields, ops: imp.ops.map(o => (o.op === "insert" ? { ...o, input_id: { $asset: o.input_id } } : o)) },
   };
 }
 
 async function restoreProject(p) {
-  const e = p.editor || {};
-  Object.assign(state, { pdf: e.pdf, data: e.data, images: e.images, elements: e.elements || [], selected: null, jobIds: [] });
-  e.columnTypes?.forEach((t, i) => state.data?.meta.columns[i] && (state.data.meta.columns[i].type = t));
+  Object.assign(state, { pdf: null, jobIds: [] });
   await loadAssets(); // le opzioni dei menu file devono esistere prima di sceglierle
   for (const [name, v] of Object.entries(p.impose?.fields || {})) {
     const el = form.elements[name];
@@ -36,30 +28,24 @@ async function restoreProject(p) {
   imp.redo = [];
   syncPreset();
   $("#wizard").hidden = true;
-  const editor = state.pdf && state.data;
-  view(p.view === "impose" || !editor ? "impose" : "vdp");
-  if (editor) {
-    $("#page").value = e.page || 1; $("#record").value = e.record || 1;
-    columns(); showPage(); draw();
-  }
-  files();
+  fillFiles(known);
   changed();
 }
 
 async function saveProject() {
   if (!desk()) return toast("Salvataggio del lavoro disponibile nell'app desktop");
-  if (!state.pdf && !val("input_id")) return toast("Niente da salvare: carica prima un PDF");
-  const r = await desk().save_project(projectState(), state.pdf?.name || "Lavoro");
+  if (!val("input_id")) return toast("Niente da salvare: carica prima un PDF");
+  const r = await desk().save_project(projectState(), form.elements.input_id.selectedOptions[0]?.textContent || "Lavoro");
   if (r.error) toast(r.error); else if (r.saved) toast("Lavoro salvato in " + r.saved);
 }
 
 async function openProject() {
   if (!desk()) return toast("Apertura dei lavori disponibile nell'app desktop");
-  if ((state.pdf || state.jobIds.length) && !(await askYes("Aprire un altro lavoro? Quello aperto verrà chiuso e i PDF non esportati andranno persi."))) return;
+  if ((state.jobIds.length || val("input_id")) && !(await askYes("Aprire un altro lavoro? Quello aperto verrà chiuso e i PDF non esportati andranno persi."))) return;
   const picked = await desk().pick_project(); // prima la scelta: annullando, il lavoro aperto resta com'è
   if (!picked.path) return;
   await api("desktop/close", {});
-  Object.assign(state, { pdf: null, data: null, images: null, elements: [], selected: null, jobIds: [] });
+  Object.assign(state, { pdf: null, jobIds: [] });
   resetImpose();
   toast("Apertura del lavoro…");
   const r = await desk().open_project();

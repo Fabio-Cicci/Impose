@@ -1,6 +1,6 @@
 // Preferenze (lingua, unità di misura, formati carta) e traduzione dell'interfaccia.
 // Il testo di partenza è l'italiano: ogni stringa non presente nel dizionario resta in italiano.
-const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing", icc: "auto" }; // bleed sempre in mm
+const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing" }; // bleed sempre in mm
 const LANG_IDX = { en: 0, es: 1, pt: 2, de: 3 };
 const T = {
   // barra superiore
@@ -370,7 +370,6 @@ async function savePrefs() {
 const prefsdlg = $("#prefsdlg");
 $("#prefsbtn").onclick = () => {
   for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
-  fillProfiles(prefs.icc);
   prefsdlg.showModal();
 };
 prefsdlg.addEventListener("change", e => {
@@ -384,36 +383,3 @@ prefsdlg.addEventListener("change", e => {
   applyPrefs(prev); savePrefs();
 });
 $("#prefsok").onclick = () => prefsdlg.close();
-
-// profili colore per il PDF/VT: «automatico» usa quello del PDF, altrimenti sRGB incorporato
-function fillProfileSelect(sel, profiles, current) {
-  sel.replaceChildren(new Option(t("Automatico: profilo del PDF, altrimenti sRGB"), "auto"), new Option("sRGB", "srgb"),
-    ...profiles.map(p => new Option(`${p.name} (${p.space})`, p.id)));
-  sel.value = [...sel.options].some(o => o.value === current) ? current : "auto";
-}
-async function fillProfiles(current) {
-  $("#iccrow").hidden = state.me?.role !== "owner";
-  try { fillProfileSelect(prefsdlg.querySelector("[name=icc]"), (await api("icc")).profiles, current); }
-  catch { fillProfileSelect(prefsdlg.querySelector("[name=icc]"), [], current); }
-  $("#iccdel").hidden = !/^[0-9a-f]{32}$/.test(prefsdlg.querySelector("[name=icc]").value);
-}
-prefsdlg.querySelector("[name=icc]").addEventListener("change", e => { $("#iccdel").hidden = !/^[0-9a-f]{32}$/.test(e.target.value); });
-$("#up-icc").onchange = async e => {
-  const file = e.target.files[0];
-  e.target.value = "";
-  if (!file) return;
-  const f = new FormData();
-  f.append("file", file);
-  try {
-    const r = await api("icc", f);
-    prefs.icc = r.added.id; savePrefs();
-    fillProfiles(prefs.icc);
-    toast(t("Profilo aggiunto") + `: ${r.added.name}`);
-  } catch { /* api() ha già mostrato l'errore */ }
-};
-$("#iccdel").onclick = async () => {
-  const id = prefs.icc;
-  if (!/^[0-9a-f]{32}$/.test(id)) return;
-  await api("icc", { id }, "DELETE");
-  prefs.icc = "auto"; savePrefs(); fillProfiles("auto");
-};

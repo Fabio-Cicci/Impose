@@ -9,8 +9,8 @@ from openpyxl import Workbook
 from PIL import Image
 from reportlab.pdfgen import canvas
 
-from app import data, engine
-from app.engine import MM, Element, Format, Spec, format_number
+from app import engine
+from app.engine import MM
 from app.impose import Impose, impose, plan
 from app.pages import Op, parse_pages, sequence
 
@@ -22,70 +22,6 @@ def make_pdf(path, pages=1, w=90, h=55):
         c.showPage()
     c.save()
     return path
-
-
-def element(**kw):
-    return {"box": {"x": 5, "y": 5, "w": 60, "h": 8}, **kw}
-
-
-def test_csv_keeps_zeros_and_detects_types():
-    r = data.analyze("nome;cap;importo;ean\nAndrè;00123;1.234,50;4006381333931\n".encode("cp1252"), "a.csv")
-    assert [c["type"] for c in r["columns"]] == ["text", "text", "number", "barcode"]
-    assert r["columns"][3]["symbology"] == "ean13"
-    assert r["columns"][0]["sample"] == "Andrè" and r["columns"][1]["sample"] == "00123"
-
-
-def test_xlsx_zero_format():
-    wb = Workbook()
-    wb.active.append(["cod", "val"])
-    wb.active.append([7, 12.5])
-    wb.active["A2"].number_format = "0000"
-    b = io.BytesIO()
-    wb.save(b)
-    assert data.read_table(b.getvalue(), "a.xlsx")[1] == [["0007", "12.5"]]
-
-
-def test_number_format():
-    assert format_number("1.234.567,005", Format(thousands=".")) == "1.234.567,01"
-    assert format_number("7", Format(decimals=0, pad=4, thousands="")) == "0007"
-    assert format_number("-1234.5", Format(thousands=".", decimal_in=".", suffix=" €")) == "-1.234,50 €"
-    with pytest.raises(engine.RenderError):
-        format_number("abc", Format())
-
-
-def test_render_all_types(tmp_path):
-    img = io.BytesIO()
-    Image.new("RGB", (40, 40), "red").save(img, "PNG")
-    with zipfile.ZipFile(tmp_path / "i.zip", "w") as z:
-        z.writestr("dir/Logo.png", img.getvalue())
-    els = [element(type="text", source="n"), element(type="number", source="v", format={"thousands": "."}),
-           element(type="counter", format={"pad": 4, "prefix": "A-"}), element(type="image", source="f")]
-    els += [element(type="barcode", source=s, symbology=k) for s, k in
-            [("n", "code128"), ("n", "qr"), ("e", "ean13"), ("g", "gs1-128"), ("u", "itf"), ("c", "code39"),
-             ("e8", "ean8"), ("u", "upca")]]
-    for i, e in enumerate(els):  # senza sovrapposizioni
-        e["box"] = {"x": 5 + 70 * (i // 5), "y": 5 + 10 * (i % 5), "w": 60, "h": 8}
-    row = ["Mario", "1234,5", "logo.png", "4006381333931", "(01)09501101530003(10)AB1", "ABC-1", "96385074", "036000291452"]
-    engine.render(make_pdf(tmp_path / "t.pdf", w=230), Spec(elements=els), ["n", "v", "f", "e", "g", "c", "e8", "u"],
-                  [row, row], tmp_path / "o.pdf", tmp_path / "i.zip")
-    with pdfplumber.open(tmp_path / "o.pdf") as p:
-        text = p.pages[1].extract_text()
-        used = {c["fontname"] for c in p.pages[1].chars if "FONDO" not in c["text"]}
-        assert len(p.pages) == 2
-    assert any("DejaVu" in f for f in used)
-    missing = [s for s in ("FONDO1", "Mario", "1.234,50", "A-0002") if s not in text]
-    assert not missing, (missing, text)
-
-
-@pytest.mark.parametrize("el,value", [
-    (element(type="barcode", source="a", symbology="ean13"), "4006381333930"),
-    (element(type="image", source="a"), "manca.png"),
-    (element(type="text", source="a", overflow="error"), "x" * 300),
-    (element(type="text", source="a"), "漢"),
-])
-def test_preflight(tmp_path, el, value):
-    with pytest.raises(engine.RenderError, match="Record 1"):
-        engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["a"], [[value]], tmp_path / "o.pdf")
 
 
 def test_plans():
@@ -101,28 +37,6 @@ def test_impose(tmp_path, mode):
     impose(make_pdf(tmp_path / "t.pdf", 8), tmp_path / "o.pdf", Impose(mode=mode, bleed=3, gap=6))
     with pdfplumber.open(tmp_path / "o.pdf") as p:
         assert "FONDO" in p.pages[0].extract_text()
-
-
-def test_no_unembedded_fonts_added(tmp_path):
-    from pikepdf import Pdf
-    with Pdf.new() as blank:
-        blank.add_blank_page(page_size=(200, 200))
-        blank.save(tmp_path / "t.pdf")
-    els = [element(type="text", source="a"), element(type="barcode", source="a", symbology="ean8")]
-    els[1]["box"] = {"x": 5, "y": 20, "w": 40, "h": 15}
-    engine.render(tmp_path / "t.pdf", Spec(elements=els), ["a"], [["96385074"]], tmp_path / "o.pdf")
-    out = subprocess.run(["pdffonts", str(tmp_path / "o.pdf")], capture_output=True, text=True, check=True).stdout
-    assert [line.split()[-5] for line in out.splitlines()[2:]] == ["yes"] * len(out.splitlines()[2:]), out
-
-
-def test_placeholders():
-    el = engine.Element(**element(type="number", source="v", content="Totale <<v>> € per <<n>> (<<numeratore>>)",
-                                  format={"thousands": ".", "pad": 0}))
-    col = {"v": 0, "n": 1}
-    assert engine.compose(el, ["1500", "Ada"], col, 2) == "Totale 1.500,00 € per Ada (3,00)".replace("3,00", "3")
-    assert engine.compose(el.model_copy(update={"content": "N. <<v>>"}), ["", ""], col, 0) == ""
-    c = engine.Element(**element(type="counter", content="Pass <<numeratore>>/A", format={"pad": 4}))
-    assert engine.compose(c, [], {}, 6) == "Pass 0007/A"
 
 
 def test_page_sequence():
@@ -229,30 +143,9 @@ def test_insert_other_file_and_overlay(tmp_path):
         assert "FONDO2" in p.pages[0].extract_text()
 
 
-def test_format_per_placeholder():
-    el = Element(**element(type="text", content="Totale <<importo>> (<<nome>>)",
-                           formats={"importo": {"thousands": ".", "suffix": " €", "decimal_in": "."}}))
-    col = {"importo": 0, "nome": 1}
-    assert engine.compose(el, ["1234.5", "Ana"], col, 0) == "Totale 1.234,50 € (Ana)"
-    with pytest.raises(engine.RenderError):
-        engine.compose(el, ["abc", "Ana"], col, 0)
-
-
-def test_spot_color_written_to_pdf(tmp_path):
-    el = Element(**element(type="text", source="n", style={"spot": "Pantone186", "cmyk": [0, 91, 76, 0]}))
-    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Mario"]], tmp_path / "o.pdf")
-    with Pdf.open(tmp_path / "o.pdf") as p:
-        spots = [str(o[1]) for o in p.objects if isinstance(o, Array) and len(o) > 1 and o[0] == Name.Separation]
-    assert any("Pantone186" in s for s in spots), spots
-
-
 def test_font_preflight(tmp_path):
     fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(make_pdf(tmp_path / "h.pdf"))}
     assert fonts == {"Helvetica": False}  # standard non incorporato: va segnalato
-    el = Element(**element(type="text", source="n"))  # testo renderizzato con DejaVu incorporato
-    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Mario"]], tmp_path / "o.pdf")
-    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
-    assert fonts == {"DejaVuSans": True, "Helvetica": False}, fonts
 
 
 @pytest.mark.parametrize("angle,expected", [(90, 90), (180, 180), (270, 270)])
@@ -270,10 +163,6 @@ def test_rotate_accumulates_and_rejects_other_angles():
 
 def test_ofl_fonts_bundled_and_embedded(tmp_path):
     assert {"SourceSansPro-Regular", "SourceSerifPro-BoldIt", "SourceCodePro-It"} <= set(engine.fonts())
-    el = Element(**element(type="text", source="n", style={"font": "SourceSerifPro-Regular"}))
-    engine.render(make_pdf(tmp_path / "t.pdf"), Spec(elements=[el]), ["n"], [["Perché € à"]], tmp_path / "o.pdf")
-    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
-    assert fonts["SourceSerifPro-Regular"] is True
 
 
 def test_font_suggestion_table_and_heuristics():
@@ -549,20 +438,20 @@ def test_project_file_roundtrip_and_safety(tmp_path, monkeypatch):
         seen.append((kind, name, path.read_bytes()))
         return f"id-{len(seen)}", {"ok": True}
 
-    ref = {"$file": "files/1-dati.csv", "name": "dati.csv", "kind": "data"}
-    good = build({"format": "vdp-studio", "version": 1, "editor": {"data": ref, "elements": [{"x": 1}]},
+    ref = {"$file": "files/1-base.pdf", "name": "base.pdf", "kind": "pdf"}
+    good = build({"format": "impose", "version": 1, "editor": {"data": ref, "elements": [{"x": 1}]},
                   "impose": {"ops": [{"op": "insert", "input_id": {"$file": "files/2-out.pdf", "kind": "output"}}]}},
-                 {"files/1-dati.csv": b"a\n1\n", "files/2-out.pdf": b"%PDF"})
+                 {"files/1-base.pdf": b"%PDF", "files/2-out.pdf": b"%PDF"})
     body = project.unpack("t1", good, ingest)
     assert body["editor"]["data"]["$asset"] == "id-1" and body["editor"]["elements"] == [{"x": 1}]
     assert body["impose"]["ops"][0]["input_id"]["kind"] == "pdf"     # un PDF generato torna PDF normale
-    assert [s[:2] for s in seen] == [("data", "dati.csv"), ("pdf", "2-out.pdf")]
+    assert [s[:2] for s in seen] == [("pdf", "base.pdf"), ("pdf", "2-out.pdf")]
 
     for bad in (
-        build({"format": "vdp-studio", "version": 1, "x": {"$file": "../../etc/passwd", "kind": "data"}}, {}),
-        build({"format": "vdp-studio", "version": 1, "x": {"$file": "files/a", "kind": "script"}}, {"files/a": b"1"}),
+        build({"format": "impose", "version": 1, "x": {"$file": "../../etc/passwd", "kind": "pdf"}}, {}),
+        build({"format": "impose", "version": 1, "x": {"$file": "files/a", "kind": "script"}}, {"files/a": b"1"}),
         build({"format": "altro", "version": 1}, {}),
-        build({"format": "vdp-studio", "version": 99}, {}),
+        build({"format": "impose", "version": 99}, {}),
     ):
         with pytest.raises(project.ProjectError):
             project.unpack("t1", bad, ingest)
@@ -643,31 +532,10 @@ def test_annulla_booklet_e_divisione(tmp_path):
     assert info["mixed"] is False and info["rows"][0]["w"] == 296.0 and info["total"] == 8
 
 
-def test_pdfvt_struttura_e_mappa_record(tmp_path):
-    from app import vt
-    # 4 record da 2 pagine
-    src = make_pdf(tmp_path / "vdp.pdf", pages=8)
-    leaves = [{"start": 2 * r, "end": 2 * r + 1, "dpm": {"Record": r + 1, "Nome": f"n{r}"}} for r in range(4)]
-    dst = tmp_path / "vt.pdf"
-    vt.build(src, dst, leaves, vt.builtin_srgb(), "sRGB", "sRGB", "Prova")
-    with Pdf.open(dst) as pdf:
-        root = pdf.Root
-        assert root.DPartRoot.RecordLevel == 1
-        nodes = root.DPartRoot.DPartRootNode.DParts[0]
-        assert len(nodes) == 4 and int(nodes[2].DPM.VDPStudio.Record) == 3
-        assert nodes[1].Start.objgen == pdf.pages[2].obj.objgen and nodes[1].End.objgen == pdf.pages[3].obj.objgen
-        assert all("/DPart" in p.obj and "/TrimBox" in p.obj for p in pdf.pages)
-        oi = root.OutputIntents[0]
-        assert oi.S == "/GTS_PDFX" and int(oi.DestOutputProfile.N) == 3
-        assert str(pdf.docinfo.GTS_PDFVTVersion) == "PDF/VT-1"
-        assert b"GTS_PDFVTVersion" in root.Metadata.read_bytes()
-    with pytest.raises(engine.RenderError):  # mappa che non copre tutte le pagine
-        vt.build(src, tmp_path / "x.pdf", leaves[:3], vt.builtin_srgb(), "s", "s", "t")
-    with pytest.raises(engine.RenderError):
-        vt.icc_info(b"x" * 500)
-    # il profilo del PDF di partenza viene riletto
-    assert vt.source_intent(dst)[1] == "sRGB"
-    # imposizione 2-up: ogni foglio riporta i record delle sue pagine (2 pagine per record)
-    paths = {"": src}
-    sides = vt.impose_records(paths.__getitem__, Impose(mode="none", marks=False), 2)
-    assert sides == [[0], [0], [1], [1], [2], [2], [3], [3]]
+
+
+def test_stamp_font_is_embedded(tmp_path):
+    src = make_pdf(tmp_path / "t.pdf")
+    impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False, stamps=[{"text": "Perché € à", "font": "SourceSerifPro-Regular"}]))
+    fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
+    assert fonts["SourceSerifPro-Regular"] is True

@@ -20,7 +20,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from . import license as lic
 
-APP_NAME = "VDP Studio"
+APP_NAME = "Impose"
 DEFAULT_SERVER = os.environ.get("VDP_LICENSE_SERVER", "https://vdp.example.com")
 TRIAL_DAYS = int(os.environ.get("VDP_TRIAL_DAYS", "10"))  # prova offline dal primo avvio; 0 = nessuna prova
 CLOCK_SKEW = 86400  # tolleranza per l'orologio riportato indietro
@@ -33,7 +33,7 @@ def data_dir() -> Path:
         return Path.home() / "Library" / "Application Support" / APP_NAME
     if sys.platform == "win32":
         return Path(os.environ.get("APPDATA", Path.home())) / APP_NAME
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "vdp-studio"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "impose"
 
 
 def license_file() -> Path:

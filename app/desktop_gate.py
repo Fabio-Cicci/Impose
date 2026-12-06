@@ -4,7 +4,6 @@ Attiva solo con DESKTOP_TOKEN impostato (dal lanciatore). Il server SaaS non la 
 """
 import hmac
 import json
-import re
 import os
 import secrets
 import uuid
@@ -26,7 +25,7 @@ AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout", "/api/password/forgot", "/api/password/reset",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
-               "/api/preview", "/api/impose/preview", "/api/impose/thumbs",
+               "/api/impose/preview", "/api/impose/thumbs",
                "/api/desktop/close", "/api/desktop/prefs",
                "/api/pages/info", "/api/booklet/detect"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
 
@@ -66,7 +65,7 @@ async def enter(request: Request):
         return JSONResponse({"error": "Accesso negato"}, 403)
     # pagina 200 invece di un 303: WKWebView (macOS) può ignorare i Set-Cookie dei reindirizzamenti
     res = HTMLResponse('<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/">'
-                       '<title>VDP Studio</title>', headers={"Cache-Control": "no-store"})
+                       '<title>Impose</title>', headers={"Cache-Control": "no-store"})
     res.set_cookie(COOKIE, _token(), httponly=True, samesite="strict", path="/")
     if AUTO_LOGIN:
         _session_cookie(res, *await run_in_threadpool(_local_owner))
@@ -222,8 +221,6 @@ async def prefs(request: Request):
         try:
             b = await request.json()
             cur.update({k: b[k] for k in PREFS if k in b and b[k] in PREFS[k]})
-            if isinstance(b.get("icc"), str) and re.fullmatch(r"auto|srgb|[0-9a-f]{32}", b["icc"]):
-                cur["icc"] = b["icc"]
             if "bleed" in b and isinstance(b["bleed"], (int, float)) and not isinstance(b["bleed"], bool) \
                     and 0 <= b["bleed"] <= BLEED_MAX:
                 cur["bleed"] = float(b["bleed"])  # sempre in mm: la conversione in pollici è dell'interfaccia
@@ -231,8 +228,7 @@ async def prefs(request: Request):
             f.write_text(json.dumps(cur))
         except (ValueError, TypeError, OSError):
             return JSONResponse({"error": "Richiesta non valida"}, 400)
-    return JSONResponse({**{k: cur.get(k, v[0]) for k, v in PREFS.items()}, "bleed": cur.get("bleed", 0.0),
-                         "icc": cur.get("icc", "auto")})
+    return JSONResponse({**{k: cur.get(k, v[0]) for k, v in PREFS.items()}, "bleed": cur.get("bleed", 0.0)})
 
 
 def routes() -> list[Route]:

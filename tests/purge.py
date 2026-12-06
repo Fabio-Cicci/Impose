@@ -17,5 +17,5 @@ with db.tx("WORKER") as q:  # i file di lavori in coda devono sopravvivere
 worker.purge()
 with db.tx("WORKER") as q:
     left = q("SELECT count(*) AS n FROM assets WHERE path<>''")[0]["n"]
-assert total > left == 1, (total, left)  # resta il PDF del modello salvato
-print(f"Pulizia OK: {total - left} file scaduti rimossi, conservato il PDF del modello")
+assert total > left == 0, (total, left)  # nessun modello salvato: scadono tutti i file
+print(f"Pulizia OK: {total - left} file scaduti rimossi")

@@ -121,7 +121,7 @@ async def free_seat(request: Request):
 
 
 PORTAL = """<!doctype html><html lang="it"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Licenze VDP Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Licenze Impose</title>
 <style>body{font:16px system-ui,sans-serif;max-width:640px;margin:2rem auto;padding:0 16px;color:#1a1a1a}
 input,button{font:inherit;padding:.5rem;margin:.25rem 0}input{width:100%;box-sizing:border-box}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #ddd}

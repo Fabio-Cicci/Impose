@@ -498,17 +498,6 @@ form.onsubmit = async e => {
   if (!val("input_id")) return toast(t("Scegli un PDF"));
   queued(await api("jobs", request({ kind: "impose" })));
 };
-function view(name) {
-  $("#iview").hidden = name !== "impose";
-  for (const s of ["#left", "#main", "#right"]) $(s).hidden = name === "impose";
-  for (const b of document.querySelectorAll("[data-view]")) b.classList.toggle("primary", b.dataset.view === name);
-  for (const s of ["#save", "#generate", "#toimpose", "#tpl", "#up-data", "#up-images"]) {
-    const el = $(s).closest("label") || $(s);
-    el.hidden = name === "impose";
-  }
-  if (name === "impose") changed();
-}
-for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => view(b.dataset.view);
 listPresets(); modeFields();
 
 // ---- finestra "Ordina pagine": riusa le operazioni del pannello, senza duplicarne la logica

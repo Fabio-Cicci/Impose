@@ -4,7 +4,7 @@ import sys
 
 sep = ";" if sys.platform == "win32" else ":"  # separatore di --add-data per sistema
 cmd = [
-    sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--name", "VDP Studio",
+    sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed", "--name", "Impose",
     "--add-data", f"static{sep}static",
     "--add-data", f"fonts-ofl{sep}fonts-ofl",
     "--add-data", f"db/schema_sqlite.sql{sep}db",
