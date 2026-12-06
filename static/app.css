@@ -287,3 +287,32 @@ nav .icon { display: inline-flex; align-items: center; padding: 5px 8px }
 #overlay .rot-bg { fill: #ffffffe6; stroke: #94a3b8; stroke-width: 1 }
 #overlay .rot-ic { fill: none; stroke: #334155; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke }
 #overlay .slot-rot:hover .rot-bg { fill: #0ea5e9 }
+
+/* flag allineati a sinistra, come i campi */
+#impose label.flag, #ileft label.flag, dialog label.flag { justify-content: flex-start; color: var(--ink) }
+label.flag input[type=checkbox] { margin: 0; flex: none }
+summary label.flag { display: inline-flex; margin: 0; font-weight: 600; cursor: pointer }
+#marksfields { margin-top: 8px }
+/* valori su una riga con icone */
+.colrow label:has(> .u) > input { margin-left: 0 }
+.colrow label { color: var(--mute); margin-bottom: 6px }
+.colrow .u { margin-left: 0 }
+.alignrow { display: flex; gap: 6px; margin-bottom: 6px }
+.alignrow button { flex: 1; display: inline-flex; justify-content: center; padding: 6px }
+.alignrow button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent) }
+/* rifila: valori a croce */
+.cross { display: grid; grid-template: "t t t" auto "l . r" auto "b b b" auto / 1fr 1fr 1fr; gap: 6px 8px; margin-bottom: 8px; justify-items: center }
+.cross label { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--mute); width: 100%; min-width: 0 }
+.cross input { width: 100%; min-width: 0; padding: 6px 6px }
+.cross .ct { grid-area: t; width: 50%; justify-self: center }
+.cross .cl { grid-area: l }
+.cross .cr { grid-area: r }
+.cross .cb { grid-area: b; width: 50%; justify-self: center }
+.colrow .u, .cross .u { display: none }
+summary:has(.flag) { display: flex; align-items: center; gap: 6px }
+.cross { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.cross .ct, .cross .cb { grid-column: 2 }
+.cross .ct { grid-row: 1; width: 100% }
+.cross .cl { grid-row: 2; grid-column: 1 }
+.cross .cr { grid-row: 2; grid-column: 3 }
+.cross .cb { grid-row: 3; width: 100% }

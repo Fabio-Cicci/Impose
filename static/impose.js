@@ -339,6 +339,8 @@ async function sheet() {
   }
 }
 function modeFields() {
+  $("#marksfields").hidden = !form.elements.marks.checked;
+  for (const b of form.querySelectorAll("[data-align]")) b.setAttribute("aria-pressed", String(b.dataset.align === val("stamp_align")));
   for (const el of form.querySelectorAll("[data-scale]")) el.hidden = val("resize_mode") !== el.dataset.scale;
   const custom = val("preset") === CUSTOM;
   for (const el of form.querySelectorAll("[data-modes]")) {
@@ -533,13 +535,13 @@ $("#fill").onclick = () => {
   changed();
 };
 
-// sequenze salvate: restano nel browser dell'utente
+// modelli impose salvati: restano nel browser dell'utente
 function presets() { try { return JSON.parse(localStorage.getItem("vdp-presets")) || {}; } catch { return {}; } }
 function listPresets() {
-  $("#presets").replaceChildren(h("option", { value: "" }, "Sequenze salvate"), ...Object.keys(presets()).map(n => h("option", { value: n }, n)));
+  $("#presets").replaceChildren(h("option", { value: "" }, "Modelli impose"), ...Object.keys(presets()).map(n => h("option", { value: n }, n)));
 }
 $("#savepreset").onclick = async () => {
-  const name = await ask("Nome della sequenza");
+  const name = await ask("Nome del modello");
   if (!name) return;
   const fields = Object.fromEntries([...form.elements].filter(e => e.name && !e.name.endsWith("_id"))
     .map(e => [e.name, e.type === "checkbox" ? e.checked : LENGTH.has(e.name) ? toMm(e.value) : e.value]));
@@ -606,3 +608,10 @@ $("#impbleedok").onclick = e => {
   bleeddlg.close(); changed();
 };
 $("#impbleedcancel").onclick = () => bleeddlg.close();
+
+// allineamento del testo: tre icone al posto del menu (il select resta la fonte del valore)
+form.querySelectorAll("[data-align]").forEach(b => b.onclick = () => {
+  form.elements.stamp_align.value = b.dataset.align;
+  form.elements.stamp_align.dispatchEvent(new Event("change", { bubbles: true }));
+});
+form.elements.marks.addEventListener("change", modeFields);
