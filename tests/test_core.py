@@ -539,3 +539,11 @@ def test_stamp_font_is_embedded(tmp_path):
     impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False, stamps=[{"text": "Perché € à", "font": "SourceSerifPro-Regular"}]))
     fonts = {f["name"]: f["embedded"] for f in engine.check_fonts(tmp_path / "o.pdf")}
     assert fonts["SourceSerifPro-Regular"] is True
+
+
+def test_versione():
+    from app import version
+    parts = version.version().split(".")
+    assert len(parts) == 3 and all(p.isdigit() for p in parts)
+    info = version.info()
+    assert info["label"] == f"{info['version']} (build {info['build']})" and isinstance(info["build"], int)

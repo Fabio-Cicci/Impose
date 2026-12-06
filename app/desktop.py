@@ -244,9 +244,12 @@ def selftest() -> None:
     port, token = start_backend()
     base = f"http://127.0.0.1:{port}"
     web = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    for path in ("/static/app.js", f"/desk/enter?t={token}", "/", "/api/desktop/license"):
+    for path in ("/static/app.js", f"/desk/enter?t={token}", "/", "/api/desktop/license", "/api/version"):
         with web.open(base + path, timeout=10) as r:
             assert r.status == 200, (path, r.status)
+    from . import version
+    assert version.version() != "0.0.0", "file VERSION assente dal pacchetto"
+    print("versione", version.info()["label"])
     # motori nel pacchetto: un PDF generato, letto da pikepdf e rasterizzato da PDFium
     from reportlab.pdfgen import canvas
 
@@ -268,9 +271,11 @@ def main() -> None:
     try:
         import webview  # solo nel desktop: i test e la CI non richiedono una GUI
 
+        from . import version
+
         port, token = start_backend()
         logging.info("backend su 127.0.0.1:%s", port)
-        webview.create_window("Impose", f"http://127.0.0.1:{port}/desk/enter?t={token}",
+        webview.create_window(f"Impose {version.version()}", f"http://127.0.0.1:{port}/desk/enter?t={token}",
                               width=1280, height=860, min_size=(1024, 700), js_api=DeskApi())
         webview.start()
     except Exception:

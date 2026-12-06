@@ -21,7 +21,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, db, desktop_gate, engine, license_server, mailer, pagetools, storage
+from . import auth, db, desktop_gate, engine, license_server, mailer, pagetools, storage, version
 from .impose import Impose, Layout, impose
 
 raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
@@ -635,6 +635,10 @@ async def on_error(request, exc):
     return JSONResponse({"error": "Errore interno"}, 500)
 
 
+async def app_version(request):
+    return JSONResponse(version.info())
+
+
 async def index(request):
     return FileResponse(STATIC / "index.html")
 
@@ -647,6 +651,7 @@ app = Starlette(
         Route("/api/logout", logout, methods=["POST"]),
         Route("/api/password/forgot", forgot, methods=["POST"]),
         Route("/api/password/reset", reset, methods=["POST"]),
+        Route("/api/version", app_version),
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),

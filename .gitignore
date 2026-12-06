@@ -4,3 +4,7 @@ __pycache__/
 fonts/
 *.sql.bak
 vdp.sql
+app/_build.py
+dist/
+build/
+dmg/

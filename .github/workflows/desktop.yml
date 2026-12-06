@@ -1,0 +1,46 @@
+name: desktop
+on: [push, pull_request]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # la build è il numero dei commit
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      # minimo macOS: 10.15 (Catalina) su Intel, 11 (Big Sur) su Apple Silicon. Vedi lo script
+      - name: Librerie native per la versione minima di macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install pkgconf
+          bash packaging/macos_deps.sh ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}
+      - name: Dipendenze Python
+        shell: bash
+        run: |
+          grep -v '^psycopg' requirements.txt > requirements-build.txt   # PostgreSQL serve solo al server
+          pip install -r requirements-build.txt -r requirements-desktop.txt
+      - name: Import smoke test
+        run: python -c "import app.main, app.desktop_license, app.desktop_gate, app.version, pikepdf, cryptography"
+      # compila, imposta la versione (VERSION + build), firma ad hoc su macOS e crea .dmg / .zip con la versione nel nome
+      - run: python packaging/build_desktop.py
+      # avvia l'app compilata senza finestra: backend, SQLite, pikepdf, pagine statiche
+      - name: Autotest dell'app compilata
+        shell: bash
+        run: |
+          export VDP_HOME="$RUNNER_TEMP/impose-home"
+          if [ "$RUNNER_OS" = macOS ]; then "dist/Impose.app/Contents/MacOS/Impose" --selftest
+          else "dist/Impose/Impose.exe" --selftest; fi
+      - name: Versione minima di macOS dei binari
+        if: runner.os == 'macOS'
+        run: python packaging/check_macos_min.py "dist/Impose.app" ${{ matrix.os == 'macos-15-intel' && '10.15' || '11.0' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impose-${{ matrix.os == 'macos-15-intel' && 'mac-intel' || matrix.os == 'macos-latest' && 'mac-apple-silicon' || 'windows' }}
+          path: ${{ runner.os == 'macOS' && 'Impose-*.dmg' || 'Impose-*.zip' }}

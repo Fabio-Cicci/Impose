@@ -28,6 +28,7 @@ const T = {
   "Profilo aggiunto": ["Profile added","Perfil añadido","Perfil adicionado","Profil hinzugefügt"],
   "Dati da inserire in ogni parte": ["Data to include in each part","Datos a incluir en cada parte","Dados a incluir em cada parte","In jedem Teil enthaltene Daten"],
   "I dati di origine non sono più disponibili: genera di nuovo il PDF": ["The source data is no longer available: generate the PDF again","Los datos de origen ya no están disponibles: genera el PDF de nuevo","Os dados de origem já não estão disponíveis: gere o PDF novamente","Die Quelldaten sind nicht mehr verfügbar: PDF erneut erzeugen"],
+  "Versione": ["Version","Versión","Versão","Version"],
   "Esporta PDF": ["Export PDF", "Exportar PDF", "Exportar PDF", "PDF exportieren"],
   "Condizioni": ["Terms", "Condiciones", "Condições", "Bedingungen"],
   "Preferenze": ["Preferences", "Preferencias", "Preferências", "Einstellungen"],
@@ -370,6 +371,7 @@ async function savePrefs() {
 const prefsdlg = $("#prefsdlg");
 $("#prefsbtn").onclick = () => {
   for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
+  fetch("/api/version").then(r => r.json()).then(v => { $("#appver").textContent = `${t("Versione")} ${v.label}`; }).catch(() => {});
   prefsdlg.showModal();
 };
 prefsdlg.addEventListener("change", e => {
