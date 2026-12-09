@@ -6,6 +6,7 @@ from pikepdf import Array, Dictionary, Name, Pdf
 
 from .engine import MM, RenderError
 from .impose import Impose, plan
+from .pagefix import tint_cmyk
 from .pages import parse_pages
 
 MAX_ROWS = 2000
@@ -71,6 +72,7 @@ def _color_space(cs, found):
             for n in names:
                 if n not in ("None",):
                     found["spots"].add(n)
+                    found["spot_cmyk"].setdefault(n, tint_cmyk(cs))
             _color_space(cs[2], found)
         elif kind == "/Indexed":
             _color_space(cs[1], found)
@@ -106,13 +108,13 @@ def _content_colors(page, found):
 
 
 def page_analysis(page) -> dict:
-    found = {"fonts": {}, "profiles": set(), "spots": set(), "cmyk": False, "rgb": False, "gray": False}
+    found = {"fonts": {}, "profiles": set(), "spots": set(), "spot_cmyk": {}, "cmyk": False, "rgb": False, "gray": False}
     _content_colors(page, found)
     _walk_res(page.obj.get("/Resources"), found, set())
     spots = sorted(found["spots"] - {"All"})
     return {"cmyk": found["cmyk"], "rgb": found["rgb"], "gray": found["gray"],
             "fonts": [{"name": n, "embedded": e} for n, e in sorted(found["fonts"].items())],
-            "spots": spots, "profiles": sorted(found["profiles"])}
+            "spots": spots, "spot_cmyk": {n: found["spot_cmyk"].get(n) for n in spots}, "profiles": sorted(found["profiles"])}
 
 
 def pages_info(path: Path) -> dict:

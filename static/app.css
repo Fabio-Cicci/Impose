@@ -404,3 +404,6 @@ details.hl > summary { color: var(--accent) }
 #history .hint { margin: 2px 0 6px }
 
 #ops li.set::before { content: "⚙"; color: var(--mute) }
+button.chip { cursor: pointer; font: inherit; font-size: 11px; padding: 0 6px }
+button.chip:hover { border-color: var(--accent) }
+.cmyk4 { display: flex; gap: 6px; margin: 4px 0 } .cmyk4 input { width: 100% }

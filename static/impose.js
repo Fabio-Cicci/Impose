@@ -107,7 +107,52 @@ const dlgField = (d, n) => d.querySelector(`[name=${n}]`);
 const needPdf = () => val("input_id") || (toast(t("Scegli un PDF")), false);
 const pageInfo = () => api("pages/info", { input_id: val("input_id") });
 
-const chip = (text, cls) => h("span", { className: `chip ${cls}` }, text);
+const chip = (text, cls, click) => {
+  const c = h(click ? "button" : "span", { className: `chip ${cls}`, type: click ? "button" : undefined, title: click ? t("Sostituisci…") : undefined }, text);
+  if (click) c.onclick = click;
+  return c;
+};
+// sostituzione di tinte piatte e font dal monitor: aggiunge un'operazione alla cronologia
+const fixdlg = $("#fixdlg");
+let fixing = null;
+function openFix(kind, name, cmyk) {
+  fixing = { kind, name };
+  $("#fixtitle").textContent = `${kind === "spot" ? t("Tinta piatta") : t("Font")}: ${name}`;
+  for (const d of fixdlg.querySelectorAll("[data-fix]")) d.hidden = d.dataset.fix !== kind;
+  dlgField(fixdlg, "pages").value = "";
+  if (kind === "spot") {
+    dlgField(fixdlg, "fixname").value = "";
+    fixdlg.querySelector("[name=fixkind][value=spot]").checked = true;
+    const c = cmyk || [0, 0, 0, 100];
+    for (const [i, n] of ["fc", "fm", "fy", "fk"].entries()) dlgField(fixdlg, n).value = c[i];
+    $("#fixhint").textContent = cmyk ? t("Valori precompilati dal file (tinta al 100%)") : t("Il file non indica un CMYK equivalente: scrivilo tu");
+  } else {
+    const sel = dlgField(fixdlg, "fixfont");
+    sel.replaceChildren(...state.me.fonts.map(f => h("option", { value: f }, f)));
+    sel.value = state.me.fonts.includes("Arimo-Regular") ? "Arimo-Regular" : state.me.fonts[0];
+  }
+  fixdlg.showModal();
+}
+$("#fixcancel").onclick = () => fixdlg.close();
+$("#fixok").onclick = e => {
+  e.preventDefault();
+  const pages = dlgField(fixdlg, "pages").value.trim();
+  const o = { op: fixing.kind, pages, from_name: fixing.name, at: 1, count: 1 };
+  if (fixing.kind === "font") o.to_name = dlgField(fixdlg, "fixfont").value;
+  else {
+    o.to_kind = fixdlg.querySelector("[name=fixkind]:checked").value;
+    const c = ["fc", "fm", "fy", "fk"].map(n => Number(dlgField(fixdlg, n).value));
+    if (c.some(v => !(v >= 0 && v <= 100))) return toast(t("Valori CMYK da 0 a 100"));
+    o.cmyk = c;
+    if (o.to_kind === "spot") {
+      o.to_name = dlgField(fixdlg, "fixname").value.trim();
+      if (!o.to_name) return toast(t("Scrivi il nome della nuova tinta"));
+    }
+  }
+  push(o);
+  fixdlg.close(); mondlg.close();
+  changed();
+};
 const mondlg = $("#mondlg");
 $("#monopen").onclick = async () => {
   if (!needPdf()) return;
@@ -123,8 +168,8 @@ $("#monopen").onclick = async () => {
     h("td", {}, x.bleed.map(d).join(" · ")), h("td", {}, [x.trimbox && "TrimBox", x.bleedbox && "BleedBox"].filter(Boolean).join(" ") || "—"),
     h("td", {}, x.rotate ? `${x.rotate}°` : "—"),
     h("td", {}, x.cmyk ? chip("CMYK", "cmyk") : "—"), h("td", {}, x.rgb ? chip("RGB", "rgb") : "—"),
-    h("td", {}, ...(x.fonts.length ? x.fonts.map(f => chip(f.embedded ? f.name : `${f.name} · ${t("non incorporato")}`, f.embedded ? "" : "bad")) : ["—"])),
-    h("td", {}, ...(x.spots.length ? x.spots.map(n => chip(n, "spot")) : ["—"])),
+    h("td", {}, ...(x.fonts.length ? x.fonts.map(f => chip(f.embedded ? f.name : `${f.name} · ${t("non incorporato")}`, f.embedded ? "" : "bad", () => openFix("font", f.name))) : ["—"])),
+    h("td", {}, ...(x.spots.length ? x.spots.map(n => chip(n, "spot", () => openFix("spot", n, x.spot_cmyk?.[n]))) : ["—"])),
     h("td", {}, ...(x.profiles.length ? x.profiles.map(n => chip(n, "")) : ["—"]))));
   $("#montable").replaceChildren(h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows)),
     ...(r.total > r.shown ? [h("p", { className: "hint" }, `${t("Mostrate le prime")} ${r.shown} ${t("pagine")}`)] : []));
@@ -478,11 +523,13 @@ function ranges(set) {
   return out.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",");
 }
 const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti sequenza pagine", rotate: "Ruota", insert_blank: "Pagine bianche",
-  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri", trim: "Rifila e sposta", gray: "Bianco e nero" };
+  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri", trim: "Rifila e sposta", gray: "Bianco e nero", spot: "Tinta piatta", font: "Font" };
 function describe(o) {
   const d = o.op === "interleave" ? (o.reverse ? t("retri al contrario") : "") : o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
     : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}`
     : o.op === "duplicate" ? `${o.pages} ×${o.count} ${o.collate === false ? t("non fascicolato") : t("fascicolato")}`
+    : o.op === "spot" ? `${o.from_name} → ${o.to_kind === "cmyk" ? "CMYK " + o.cmyk.join("/") : o.to_name} · ${o.pages || t("tutte")}`
+    : o.op === "font" ? `${o.from_name} → ${o.to_name} · ${o.pages || t("tutte")}`
     : o.op === "trim" ? `${o.pages || t("tutte")}` : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
   return `${t(NAMES[o.op])} ${d}`;
 }

@@ -10,13 +10,15 @@ from pydantic import BaseModel, Field, field_validator
 from reportlab.lib.colors import CMYKColor
 from reportlab.pdfgen import canvas
 
+from . import engine
 from .engine import MM, RenderError, _font
+from .pagefix import Fixer
 
 MAX_PAGES = 20_000
 
 
 class Op(BaseModel):
-    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle", "interleave", "trim", "gray"]
+    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle", "interleave", "trim", "gray", "spot", "font"]
     pages: str = Field("", max_length=4000)  # "1-3,5,ultima", "pari", "dispari"; vuoto = tutte
     at: int = Field(1, ge=1)  # inserisce prima di questa posizione
     count: int = Field(1, ge=1, le=1000)
@@ -31,6 +33,11 @@ class Op(BaseModel):
     trim_bottom: float = Field(0, ge=-200, le=500)
     shift_x: float = Field(0, ge=-500, le=500)
     shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso il basso (misurato dall'alto)
+    from_name: str = Field("", max_length=200)  # spot: tinta piatta da cambiare; font: nome PostScript del font
+    to_name: str = Field("", max_length=200)  # spot: nuova tinta (to_kind "spot"); font: font di destinazione
+    to_kind: Literal["spot", "cmyk"] = "spot"
+    cmyk: tuple[float, float, float, float] | None = None  # percentuali 0-100; spot→spot: None = conserva il CMYK del file
+
 
 
 class Stamp(BaseModel):
@@ -96,6 +103,7 @@ class Ref:
     rotate: int = 0
     adj: tuple = (0, 0, 0, 0, 0, 0)  # rifilo sx dx alto basso e spostamento x y (mm) di questa pagina
     gray: bool = False  # pagina in bianco e nero
+    edits: tuple = ()  # correzioni di tinte piatte e font (vedi pagefix)
 
 
 def parse_pages(spec: str, n: int) -> list[int]:
@@ -188,6 +196,16 @@ def sequence(ops: list[Op], count) -> list[Ref | None]:
                 for i in chosen:
                     if seq[i]:
                         seq[i] = replace(seq[i], adj=tuple(a + b for a, b in zip(seq[i].adj, vals)))
+            elif o.op in ("spot", "font"):
+                if not o.from_name or (o.op == "font" or o.to_kind == "spot") and not o.to_name:
+                    raise RenderError("Sostituzione incompleta: indica da cosa e a cosa")
+                if o.cmyk and not all(0 <= v <= 100 for v in o.cmyk):
+                    raise RenderError("Valori CMYK da 0 a 100")
+                e = (("font", o.from_name, o.to_name) if o.op == "font"
+                     else ("spot", o.from_name, o.to_kind, o.to_name, o.cmyk))
+                for i in chosen:
+                    if seq[i]:
+                        seq[i] = replace(seq[i], edits=seq[i].edits + (e,))
             elif o.op == "gray":
                 for i in chosen:
                     if seq[i]:
@@ -242,6 +260,8 @@ class Builder:
         self.targets = {id(r): set(parse_pages(r.pages, n))
                         for r in [*content.stamps, *content.masks, *content.overlays]}
         self.blank_size = None
+        self.warnings: set[str] = set()
+        self.fixer = Fixer(out, self.warnings.add, lambda n: engine.fonts().get(n))
 
     def doc(self, key: str) -> Pdf:
         if key not in self.docs:
@@ -262,9 +282,9 @@ class Builder:
         for d in [*self.docs.values(), *self.keep]:
             d.close()
 
-    def source(self, doc: str, index: int):
+    def source(self, doc: str, index: int, edits: tuple = ()):
         """Pagina sorgente come XObject nelle sue coordinate, con MediaBox e TrimBox."""
-        if (doc, index) not in self.sources:
+        if (doc, index, edits) not in self.sources:
             pdf, pages = self.doc(doc), self.page_list(doc)
             if index >= len(pages):
                 raise RenderError("Pagina inesistente nel file")
@@ -275,12 +295,14 @@ class Builder:
             if "/Matrix" in form:
                 del form["/Matrix"]
             form.BBox = Array(media)
-            self.sources[doc, index] = (self.out.copy_foreign(pdf.make_indirect(form)),
-                                        media, trim, int(p.obj.get("/Rotate", 0)) % 360)
-        return self.sources[doc, index]
+            xobj = self.out.copy_foreign(pdf.make_indirect(form))
+            if edits:
+                xobj = self.fixer.apply(xobj, edits)
+            self.sources[doc, index, edits] = (xobj, media, trim, int(p.obj.get("/Rotate", 0)) % 360)
+        return self.sources[doc, index, edits]
 
     def _oriented(self, ref: Ref):
-        form, media, (x1, y1, x2, y2), rotate = self.source(ref.doc, ref.index)
+        form, media, (x1, y1, x2, y2), rotate = self.source(ref.doc, ref.index, ref.edits)
         angle = (rotate + ref.rotate) % 360
         m = {0: (1, 0, 0, 1, -x1, -y1), 90: (0, -1, 1, 0, -y1, x2),
              180: (-1, 0, 0, -1, x2, y2), 270: (0, 1, -1, 0, y2, -x1)}[angle]

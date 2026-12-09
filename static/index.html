@@ -286,6 +286,21 @@
   <div id="montable"></div>
   <div class="dlg-f"><button id="monclose" class="primary">Chiudi</button></div>
 </dialog>
+<dialog id="fixdlg">
+  <h2 id="fixtitle"></h2>
+  <label>Pagine <input name="pages" placeholder="tutte · numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
+  <div data-fix="spot">
+    <label class="flag"><input type="radio" name="fixkind" value="spot" checked> Altra tinta piatta</label>
+    <label data-fixkind="spot">Nome della tinta <input name="fixname" placeholder="es. PANTONE 300 C"></label>
+    <label class="flag"><input type="radio" name="fixkind" value="cmyk"> Colore CMYK (tinte in proporzione)</label>
+    <div class="colrow cmyk4"><label>C <input name="fc" type="number" min="0" max="100" step="any"></label><label>M <input name="fm" type="number" min="0" max="100" step="any"></label>
+      <label>Y <input name="fy" type="number" min="0" max="100" step="any"></label><label>K <input name="fk" type="number" min="0" max="100" step="any"></label></div>
+    <p class="hint" id="fixhint"></p>
+  </div>
+  <div data-fix="font"><label>Sostituisci con <select name="fixfont"></select></label>
+    <p class="hint">Il testo viene ricodificato e ogni riga mantiene la larghezza originale. Funziona con font semplici (Type 1 e TrueType); gli altri vengono segnalati.</p></div>
+  <div class="dlg-f"><button id="fixcancel">Annulla</button><button id="fixok" class="primary">Applica</button></div>
+</dialog>
 <dialog id="sizedlg">
   <h2>Dimensioni pagine</h2>
   <label>Formato <select name="size"></select></label>

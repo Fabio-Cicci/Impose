@@ -11,6 +11,8 @@ Versione in `VERSION`; il numero di build è il conteggio dei commit. La CI (`.g
 ## Limiti attuali
 
 - I font non incorporati nel PDF caricato vengono segnalati all'upload con un font installato simile (tabella di equivalenze Arial→Arimo, Times→Tinos, Courier→Cousine, Calibri→Carlito, Cambria→Caladea, Georgia→Gelasio, Garamond→EB Garamond, Myriad→Source Sans; poi similarità del nome). Non bloccano il lavoro.
+- Sostituzione di tinte piatte: tinta → altra tinta e tinta → CMYK (in proporzione alla percentuale di tinta) valgono per le tinte singole (Separation o DeviceN a un colore) in testi, vettori e immagini non JPEG; sfumature (shading), DeviceN a più colori e annotazioni restano invariati.
+- Sostituzione di font: solo font semplici (Type 1 e TrueType) con codifica leggibile (WinAnsi, MacRoman, Differences o ToUnicode); i font composti (Identity-H) e i Type 3 vengono segnalati e non toccati. Il testo mantiene la larghezza della riga (scalatura orizzontale 40–250%); kerning e legature del nuovo font non sono applicati.
 - Annotazioni e campi modulo dei PDF non vengono riportati nell'impose.
 - Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
 - Mancano imposizione manuale, assistente di riordino, inserimenti condizionali, PDF/X.

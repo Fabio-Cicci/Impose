@@ -656,3 +656,60 @@ def test_pages_info_analysis(tmp_path):
     assert r["cmyk"] and r["rgb"] and not r["gray"]
     assert r["fonts"] == [{"name": "Helvetica", "embedded": False}]
     assert r["spots"] == [] and r["profiles"] == []
+
+
+def _spot_pdf(path):
+    from reportlab.lib.colors import CMYKColorSep
+    c = canvas.Canvas(str(path), pagesize=(100 * MM, 60 * MM))
+    c.setFillColor(CMYKColorSep(0, 0.8, 1, 0, spotName="PANTONE 485 C", density=0.5)); c.rect(10, 10, 60, 60, fill=1, stroke=0)
+    c.setFillColorCMYK(0, 0, 0, 1); c.setFont("Helvetica", 14); c.drawString(10, 120, "Ciao mondo è bello")
+    c.save()
+    return path
+
+
+def _form(pdf):
+    return pdf.pages[0].Resources.XObject["/P0"].Resources.XObject["/S"]
+
+
+def test_spot_to_cmyk_linear(tmp_path):
+    from app import pagefix
+    src = _spot_pdf(tmp_path / "s.pdf")
+    impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False,
+           ops=[Op(op="spot", from_name="PANTONE 485 C", to_kind="cmyk", cmyk=(0, 100, 100, 0))]))
+    with Pdf.open(tmp_path / "o.pdf") as p:
+        f = _form(p)
+        text = f.read_bytes().decode("latin-1")
+        assert "0 0.5 0.5 0 k" in text  # tinta al 50% = CMYK × 0,5
+    with Pdf.open(src) as p0:  # l'originale non viene toccato; il CMYK di riserva è letto dalla funzione di tinta
+        cs = p0.pages[0].Resources.ColorSpace["/PANTONE 485 C"]
+        assert str(cs[0]) == "/Separation" and pagefix.tint_cmyk(cs) == [0, 80, 100, 0]
+
+
+def test_spot_to_spot_renames(tmp_path):
+    src = _spot_pdf(tmp_path / "s.pdf")
+    impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False,
+           ops=[Op(op="spot", from_name="PANTONE 485 C", to_name="PANTONE 300 C", cmyk=(100, 44, 0, 0))]))
+    with Pdf.open(tmp_path / "o.pdf") as p:
+        cs = _form(p).Resources.ColorSpace["/PANTONE 485 C"]  # la chiave della risorsa resta, cambia l'inchiostro
+        assert str(cs[1]) == "/PANTONE 300 C" and [round(float(v), 2) for v in cs[3].C1] == [1, 0.44, 0, 0]
+
+
+def test_font_swap_keeps_width(tmp_path):
+    import pypdfium2 as pdfium
+    src = _spot_pdf(tmp_path / "s.pdf")
+    impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False,
+           ops=[Op(op="font", from_name="Helvetica", to_name="DejaVuSans")]))
+    with Pdf.open(tmp_path / "o.pdf") as p:
+        f = _form(p)
+        assert str(f.Resources.Font["/F1"].BaseFont).startswith("/DejaVuSans")
+        assert " Tz" in f.read_bytes().decode("latin-1").replace("\n", " ")  # larghezza riportata a quella originale
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert "Ciao mondo è bello" in p.pages[0].extract_text()
+    assert pdfium.PdfDocument(str(tmp_path / "o.pdf"))[0].render(scale=1).to_pil().size[0] > 0
+
+
+def test_fix_ops_validation():
+    with pytest.raises(Exception):
+        sequence([Op(op="font", from_name="X")], lambda d: 1)
+    with pytest.raises(Exception):
+        sequence([Op(op="spot", from_name="X", to_kind="cmyk", cmyk=(0, 0, 0, 200))], lambda d: 1)

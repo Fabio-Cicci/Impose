@@ -269,7 +269,7 @@ class Layout:
     def info(self) -> dict:
         o = self.o
         return {"pages": self.total, "sides": len(self.sides), "w": self.w / MM, "h": self.h / MM,
-                "warnings": sorted(self.warnings), "duplex": o.duplex or o.mode in ("saddle", "perfect")}
+                "warnings": sorted(self.warnings | self.b.warnings), "duplex": o.duplex or o.mode in ("saddle", "perfect")}
 
 
 def impose(resolve, dst: Path, o: Impose, progress=lambda done: None):
