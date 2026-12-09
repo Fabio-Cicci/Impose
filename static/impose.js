@@ -47,7 +47,7 @@ form.elements.orient.onchange = () => { applyPreset(); changed(); };
 
 function params() {
   const p = { ops: imp.ops };
-  for (const n of ["mode", "bleed_mode", "resize_mode"]) p[n] = val(n);
+  for (const n of ["mode", "bleed_mode", "resize_mode", "mark_color"]) p[n] = val(n);
   for (const n of ["sheet_w", "sheet_h", "cols", "rows", "gap", "signature", "creep", "overlap", "margin", "bleed",
     "mark_length", "mark_width", "mark_offset", "trim_left", "trim_right", "trim_top", "trim_bottom",
     "shift_x", "shift_y", "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
@@ -444,7 +444,7 @@ const svgEl = (tag, a, parent) => {
 function drawOverlay() {
   const svg = $("#overlay"), g = imp.info?.geo;
   const mon = $("#ibleedmap").classList.contains("on"), preview = $("#ipreview").classList.contains("on");
-  svg.replaceChildren(); $("#slottip").hidden = true;
+  svg.replaceChildren(); $("#slottip").hidden = true; $("#gapfields").replaceChildren();
   svg.style.display = g ? "" : "none";
   if (!g) return;
   const [sw, sh] = g.sheet;
@@ -459,6 +459,7 @@ function drawOverlay() {
     gap.setAttribute("pointer-events", "none");
   }
   if (mon && layerOn("marks") && g.marks) rect(g.marks_box, "mon-marks");
+  if (mon && layerOn("margins")) gapFields(g);
   for (const s of g.slots) {
     const [x, y, w, hh] = s.box;
     if (!preview) { // ingombro e numero della pagina
@@ -466,6 +467,7 @@ function drawOverlay() {
       const size = Math.min(w, hh) * (String(s.page).length > 2 ? 0.3 : 0.45);
       const label = svgEl("text", { x: x + w / 2, y: y + hh / 2, "text-anchor": "middle", "dominant-baseline": "central", "font-size": size, class: "slot-num" }, svg);
       label.textContent = s.page;
+      if (s.rot === 180) label.setAttribute("transform", `rotate(180 ${x + w / 2} ${y + hh / 2})`); // pagina capovolta: anche il numero
     }
     if (mon) {
       if (layerOn("bleed") && g.bleed) rect(s.box, "mon-bleed", g.bleed);
@@ -485,6 +487,36 @@ function drawOverlay() {
       push({ op: "rotate", pages: String(s.page), angle: 180, at: 1, count: 1 });
       imp.selected.clear(); changed();
     };
+  }
+}
+// interspazio: un campo sul bordo del foglio per ogni coppia di pagine adiacenti (modifica il campo «Interspazio» del modulo)
+function gapFields(g) {
+  if (!["nup", "cut_stack", "step_repeat"].includes(val("mode"))) return;
+  const [sw, sh] = g.sheet, eps = 0.01, seen = new Set(), host = $("#gapfields");
+  const put = (cx, cy) => {
+    const key = `${Math.round(cx * 10)}/${Math.round(cy * 10)}`;
+    if (seen.has(key)) return; seen.add(key);
+    const i = h("input", { type: "number", step: "any", className: "gapfield", value: form.elements.gap.value, title: t("Interspazio") });
+    i.style.left = `${cx / sw * 100}%`; i.style.top = `${cy / sh * 100}%`;
+    i.onchange = () => { form.elements.gap.value = i.value; changed(); };
+    host.append(i);
+  };
+  const pairs = [];
+  for (const s of g.slots) {
+    const [x, y, w, hh] = s.box;
+    for (const o of g.slots) {
+      if (o === s) continue;
+      const [ox, oy, ow, oh] = o.box;
+      const sameRow = oy < y + hh - eps && oy + oh > y + eps, sameCol = ox < x + w - eps && ox + ow > x + eps;
+      if (sameRow && ox >= x + w - eps && ox - (x + w) < Math.min(w, ow)) pairs.push({ axis: "h", pos: (x + w + ox) / 2, along: y });
+      if (sameCol && oy >= y + hh - eps && oy - (y + hh) < Math.min(hh, oh)) pairs.push({ axis: "v", pos: (y + hh + oy) / 2, along: x });
+    }
+  }
+  // una coppia per campo; le coppie sulla stessa linea si alternano sui due bordi opposti del foglio
+  const rank = new Map();
+  for (const q of pairs.sort((a, b) => a.along - b.along)) {
+    const k = `${q.axis}${Math.round(q.pos * 10)}`, n = rank.get(k) ?? 0; rank.set(k, n + 1);
+    if (q.axis === "h") put(q.pos, n % 2 ? sh : 0); else put(n % 2 ? sw : 0, q.pos);
   }
 }
 // quote di una pagina: dimensioni, abbondanza e distanze dai bordi del foglio e dalle pagine vicine

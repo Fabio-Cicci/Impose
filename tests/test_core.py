@@ -96,7 +96,7 @@ def test_bleed_never_covers_neighbour(tmp_path):
 
 def test_crop_marks_geometry(tmp_path):
     impose(make_pdf(tmp_path / "t.pdf"), tmp_path / "o.pdf",
-           Impose(mode="nup", cols=1, rows=1, sheet_w=150, sheet_h=100, mark_length=7, mark_offset=4, mark_width=0.5))
+           Impose(mode="nup", cols=1, rows=1, sheet_w=150, sheet_h=100, marks=True, mark_length=7, mark_offset=4, mark_width=0.5))
     with pdfplumber.open(tmp_path / "o.pdf") as p:
         lines = p.pages[0].lines
     assert len(lines) == 8
@@ -104,6 +104,33 @@ def test_crop_marks_geometry(tmp_path):
     assert {round(l["linewidth"], 2) for l in lines} == {0.5}
     left = min(lines, key=lambda l: l["x0"])
     assert round(left["x1"] / MM, 1) == round((150 - 90) / 2 - 4, 1)
+
+
+def _mark_color(tmp_path, **kw):
+    impose(make_pdf(tmp_path / "t.pdf"), tmp_path / "o.pdf",
+           Impose(mode="nup", cols=1, rows=1, sheet_w=150, sheet_h=100, marks=True, **kw))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        return {tuple(l["stroking_color"]) for l in p.pages[0].lines}
+
+
+def test_defaults_and_mark_color(tmp_path):
+    d = Impose()
+    assert d.marks is False and d.mode == "none" and d.mark_color == "k"
+    assert _mark_color(tmp_path) == {(0, 0, 0, 1)}
+    assert _mark_color(tmp_path, mark_color="cmyk") == {(1, 1, 1, 1)}
+
+
+def test_slot_rotation_in_geometry(tmp_path):
+    from app.impose import Layout
+    src = make_pdf(tmp_path / "t.pdf", 2)
+    job = Layout(lambda doc: src, Impose(mode="nup", cols=2, rows=1, sheet_w=200, sheet_h=100,
+                                         ops=[{"op": "rotate", "pages": "2", "angle": 180}]))
+    try:
+        job.b.prepare(range(job.total))
+        job.add_side(0)
+        assert {s["page"]: s["rot"] for s in job.geo["slots"]} == {1: 0, 2: 180}
+    finally:
+        job.close()
 
 
 def test_rotation_trim_resize_stamp(tmp_path):

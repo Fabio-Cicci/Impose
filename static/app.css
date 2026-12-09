@@ -316,3 +316,7 @@ summary:has(.flag) { display: flex; align-items: center; gap: 6px }
 .cross .cl { grid-row: 2; grid-column: 1 }
 .cross .cr { grid-row: 2; grid-column: 3 }
 .cross .cb { grid-row: 3; width: 100% }
+
+/* interspazio sul bordo del foglio (monitor) */
+#gapfields { position: absolute; inset: 0; pointer-events: none }
+.gapfield { position: absolute; width: 52px; padding: 2px 4px; font-size: 11px; line-height: 1.2; text-align: center; transform: translate(-50%, -50%); pointer-events: auto; background: var(--panel); border-color: var(--warn) }

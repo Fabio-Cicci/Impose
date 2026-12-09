@@ -1,6 +1,6 @@
 // Preferenze (lingua, unità di misura, formati carta) e traduzione dell'interfaccia.
 // Il testo di partenza è l'italiano: ogni stringa non presente nel dizionario resta in italiano.
-const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing" }; // bleed sempre in mm
+const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing", mark_color: "k" }; // bleed sempre in mm
 const LANG_IDX = { en: 0, es: 1, pt: 2, de: 3 };
 const T = {
   // barra superiore
@@ -235,6 +235,9 @@ const T = {
   "Altezza": ["Height", "Alto", "Altura", "Höhe"],
   "Colonne": ["Columns", "Columnas", "Colunas", "Spalten"],
   "Righe": ["Rows", "Filas", "Linhas", "Zeilen"],
+  "Colore segni di taglio": ["Crop mark color", "Color de las marcas de corte", "Cor das marcas de corte", "Farbe der Schnittmarken"],
+  "Solo K (nero)": ["K only (black)", "Solo K (negro)", "Só K (preto)", "Nur K (Schwarz)"],
+  "100% CMYK (quadricromia)": ["100% CMYK (four-colour)", "100 % CMYK (cuatricromía)", "100% CMYK (quadricromia)", "100 % CMYK (Vierfarb)"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],
@@ -404,6 +407,7 @@ function applyBleedDefault() {
   if (val("input_id")) return;
   form.elements.bleed.value = fromMm(prefs.bleed);
   form.elements.bleed_mode.value = prefs.bleed_mode;
+  form.elements.mark_color.value = prefs.mark_color;
 }
 
 async function loadPrefs() {

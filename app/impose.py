@@ -10,7 +10,7 @@ from .pages import Builder, Content
 
 
 class Impose(Content):
-    mode: Literal["none", "nup", "cut_stack", "step_repeat", "saddle", "perfect", "tile"] = "cut_stack"
+    mode: Literal["none", "nup", "cut_stack", "step_repeat", "saddle", "perfect", "tile"] = "none"
     sheet_w: float = Field(320, ge=20, le=2000)  # mm
     sheet_h: float = Field(450, ge=20, le=2000)
     cols: int = Field(2, ge=1, le=50)
@@ -22,7 +22,8 @@ class Impose(Content):
     creep: float = Field(0, ge=0, le=2)  # mm per foglio piegato
     overlap: float = Field(10, ge=0, le=100)  # tile
     margin: float = Field(10, ge=0, le=100)  # tile
-    marks: bool = True
+    marks: bool = False
+    mark_color: Literal["k", "cmyk"] = "k"  # k = solo nero; cmyk = 100% C M Y K (quadricromia)
     mark_length: float = Field(5, gt=0, le=30)  # mm
     mark_width: float = Field(0.25, gt=0, le=3)  # pt
     mark_offset: float = Field(3, ge=0, le=30)  # mm dal rifilo
@@ -148,7 +149,8 @@ class Layout:
         o = self.o
         off, ln = o.mark_offset * MM, o.mark_length * MM
         x1, y1, x2, y2 = box
-        ops = [f"q 1 1 1 1 K {o.mark_width:.3f} w"]
+        ink = "1 1 1 1" if o.mark_color == "cmyk" else "0 0 0 1"
+        ops = [f"q {ink} K {o.mark_width:.3f} w"]
         for x in sorted(set(xs)):
             for y, d in ((y1, -1), (y2, 1)):
                 ops.append(f"{x:.4f} {y + d * off:.4f} m {x:.4f} {y + d * (off + ln):.4f} l S")
@@ -250,7 +252,7 @@ class Layout:
                 "mark_offset": o.mark_offset, "mark_length": o.mark_length,
                 "block": box(block[0], block[1], block[2] - block[0], block[3] - block[1]),
                 "marks_box": box(block[0] - reach, block[1] - reach, block[2] - block[0] + 2 * reach, block[3] - block[1] + 2 * reach),
-                "slots": [{"page": i + 1, "box": box(x, y, w, h)} for x, y, w, h, i in slots]}
+                "slots": [{"page": i + 1, "box": box(x, y, w, h), "rot": self.b.rotation(i)} for x, y, w, h, i in slots]}
 
     def info(self) -> dict:
         o = self.o

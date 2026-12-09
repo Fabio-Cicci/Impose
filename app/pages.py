@@ -267,6 +267,13 @@ class Builder:
         ys = [b * x + d * y + f for x in (media[0], media[2]) for y in (media[1], media[3])]
         return form, m, w, h, (min(xs), min(ys), max(xs), max(ys))
 
+    def rotation(self, i: int) -> int:
+        """Rotazione totale (gradi) della pagina logica i: /Rotate del file più quella richiesta."""
+        ref = self.seq[i]
+        if ref is None:
+            return 0
+        return (self.source(ref.doc, ref.index)[3] + ref.rotate) % 360
+
     def geometry(self, i: int):
         """Formato finale (pt) della pagina logica i."""
         o, ref = self.o, self.seq[i]

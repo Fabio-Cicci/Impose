@@ -40,6 +40,12 @@ with sync_playwright() as p:
     page.set_input_files("#wz-pdf", str(out / "base.pdf"))
     expect(page.locator("#wizard")).to_be_hidden()
     expect(page.locator("#pdfname")).to_contain_text("base.pdf")
+    # default all'apertura: solo pagine, segni di taglio spenti e in solo K
+    assert page.input_value("#impose [name=mode]") == "none"
+    assert not page.is_checked("#impose [name=marks]")
+    assert page.input_value("#impose [name=mark_color]") == "k"
+    page.select_option("#impose [name=mode]", "nup")
+    page.check("#impose [name=marks]")
     page.fill("#impose [name=cols]", "3")
     page.fill("#impose [name=rows]", "7")
     start = time.time()

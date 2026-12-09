@@ -91,7 +91,7 @@
         <span class="zoombox"><button id="izoomout" class="icon" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="izoomin" class="icon" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="izoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = adatta alla finestra"><span>%</span></span>
         <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
       <div id="warnings"></div>
-      <div id="sheetbox" hidden><img id="sheet" alt="Anteprima del foglio"><svg id="overlay" preserveAspectRatio="none"></svg><div id="slottip" hidden></div></div>
+      <div id="sheetbox" hidden><img id="sheet" alt="Anteprima del foglio"><svg id="overlay" preserveAspectRatio="none"></svg><div id="gapfields"></div><div id="slottip" hidden></div></div>
     </section>
     <aside id="iright">
       <h2>Impose</h2>
@@ -102,10 +102,9 @@
       <div class="row multi"><select id="presets"></select><button type="button" id="savepreset">Salva</button></div>
       <details open><summary>Layout</summary>
       <label>Modo <select name="mode">
-        <option value="cut_stack">Cut &amp; stack</option><option value="nup">N-up</option>
+        <option value="none" selected>Solo pagine</option><option value="cut_stack">Cut &amp; stack</option><option value="nup">N-up</option>
         <option value="step_repeat">Step &amp; repeat</option><option value="saddle">Punto metallico</option>
-        <option value="perfect">Brossura</option><option value="tile">Tile (poster)</option>
-        <option value="none">Solo pagine</option></select></label>
+        <option value="perfect">Brossura</option><option value="tile">Tile (poster)</option></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
       <label class="flag" data-modes="nup cut_stack step_repeat"><input name="duplex" type="checkbox"> Fronte/retro</label>
@@ -129,8 +128,8 @@
       <label>Origine <select name="bleed_mode"><option value="existing">Già nel PDF</option>
         <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
       </details>
-      <details open><summary><label class="flag"><input name="marks" type="checkbox" checked> Segni di taglio</label></summary>
-      <div id="marksfields"><div class="colrow"><label title="Lunghezza" aria-label="Lunghezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M12 17V5M9 8l3-3 3 3"/></svg><span class="u"></span><input name="mark_length" type="number" step="0.5" value="5"></label><label title="Spessore pt" aria-label="Spessore pt"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 11h16" stroke-width="3"/><path d="M4 17h16" stroke-width="5"/></svg><input name="mark_width" type="number" step="0.05" value="0.25"></label><label title="Distanza" aria-label="Distanza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14M20 5v14M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/></svg><span class="u"></span><input name="mark_offset" type="number" step="0.5" value="3"></label></div>
+      <details open><summary><label class="flag"><input name="marks" type="checkbox"> Segni di taglio</label></summary>
+      <div id="marksfields"><select name="mark_color" hidden><option value="k">K</option><option value="cmyk">CMYK</option></select><div class="colrow"><label title="Lunghezza" aria-label="Lunghezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M12 17V5M9 8l3-3 3 3"/></svg><span class="u"></span><input name="mark_length" type="number" step="0.5" value="5"></label><label title="Spessore pt" aria-label="Spessore pt"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 11h16" stroke-width="3"/><path d="M4 17h16" stroke-width="5"/></svg><input name="mark_width" type="number" step="0.05" value="0.25"></label><label title="Distanza" aria-label="Distanza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14M20 5v14M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/></svg><span class="u"></span><input name="mark_offset" type="number" step="0.5" value="3"></label></div>
       <label class="flag" data-modes="saddle perfect"><input name="fold_marks" type="checkbox" checked> Segni di piega</label></div>
       </details>
       <details><summary>Formato e scala</summary>
@@ -242,6 +241,7 @@
   <label>Abbondanza predefinita<span class="u"></span> <input name="bleed" type="number" min="0" step="any"></label>
   <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
     <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
+  <label>Colore segni di taglio <select name="mark_color"><option value="k">Solo K (nero)</option><option value="cmyk">100% CMYK (quadricromia)</option></select></label>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <button type="button" id="termsbtn" class="deskonly">Rileggi le condizioni d'uso</button>
   <p class="hint" id="appver"></p>
