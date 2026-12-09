@@ -410,6 +410,7 @@ async function sheet() {
   }
 }
 function modeFields() {
+  syncBleed();
   $("#marksfields").hidden = !form.elements.marks.checked;
   for (const b of form.querySelectorAll("[data-align]")) b.setAttribute("aria-pressed", String(b.dataset.align === val("stamp_align")));
   for (const el of form.querySelectorAll("[data-scale]")) el.hidden = val("resize_mode") !== el.dataset.scale;
@@ -429,23 +430,38 @@ function ranges(set) {
 }
 const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti sequenza pagine", rotate: "Ruota", insert_blank: "Pagine bianche",
   insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri", trim: "Rifila e sposta", gray: "Bianco e nero" };
+function describe(o) {
+  const d = o.op === "interleave" ? (o.reverse ? t("retri al contrario") : "") : o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
+    : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}`
+    : o.op === "duplicate" ? `${o.pages} ×${o.count} ${o.collate === false ? t("non fascicolato") : t("fascicolato")}`
+    : o.op === "trim" ? `${o.pages || t("tutte")}` : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
+  return `${t(NAMES[o.op])} ${d}`;
+}
+// cronologia: ogni attività si rimuove (×); un clic su una voce riporta il lavoro a quel punto (le successive restano ripristinabili)
 function listOps() {
-  $("#ops").replaceChildren(...imp.ops.map((o, i) => {
-    const del = h("button", { type: "button", title: "Rimuovi" }, "×");
-    del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
-    const detail = o.op === "interleave" ? (o.reverse ? t("retri al contrario") : "") : o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
-      : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}`
-      : o.op === "duplicate" ? `${o.pages} ×${o.count} ${o.collate === false ? t("non fascicolato") : t("fascicolato")}`
-      : o.op === "trim" ? `${o.pages || t("tutte")}`  : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
-    return h("li", {}, `${t(NAMES[o.op])} ${detail} `, del);
-  }));
+  const done = imp.ops.map((o, i) => {
+    const del = h("button", { type: "button", title: t("Rimuovi"), className: "icon" }, "×");
+    del.onclick = e => { e.stopPropagation(); imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
+    const li = h("li", { title: t("Torna a questo punto") }, h("span", {}, describe(o)), del);
+    li.onclick = () => { imp.redo.push(...imp.ops.splice(i + 1).reverse()); imp.selected.clear(); changed(); };
+    return li;
+  });
+  const future = [...imp.redo].reverse().map((o, k) => {
+    const li = h("li", { className: "future", title: t("Ripristina fino a qui") }, h("span", {}, describe(o)));
+    li.onclick = () => { for (let n = 0; n <= k; n++) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); };
+    return li;
+  });
+  $("#ops").replaceChildren(...done, ...future);
+  $("#nohist").hidden = done.length + future.length > 0;
+  $("#opcount").textContent = imp.ops.length ? `(${imp.ops.length})` : "";
+  $("#undo").disabled = !imp.ops.length; $("#redo").disabled = !imp.redo.length; $("#clearops").disabled = !imp.ops.length;
 }
 for (const b of document.querySelectorAll("[data-op]")) {
   b.onclick = async () => {
     if (!val("input_id")) return toast(t("Scegli un PDF"));
     const op = b.dataset.op, pages = $("#range").value.trim();
     let at = Number($("#at").value) || 1;
-    if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast(t("Seleziona o scrivi le pagine"));
+    if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast(t("Seleziona le pagine"));
     if (op === "move") {
       const v = await ask(t("Sposta prima della pagina:"), String(at), { type: "number" });
       if (!v) return;
@@ -475,7 +491,7 @@ $("#dupbox summary").addEventListener("click", e => { if (e.target.closest("inpu
 $("#dupbtn").onclick = () => {
   if (!val("input_id")) return toast(t("Scegli un PDF"));
   const pages = $("#duppages").value.trim() || $("#range").value.trim();
-  if (!pages) return toast(t("Seleziona o scrivi le pagine"));
+  if (!pages) return toast(t("Seleziona le pagine"));
   push({ op: "duplicate", pages, count: Math.max(1, Number($("#dupcount").value) || 1), collate: document.querySelector("[name=dupmode]:checked").value === "collate" });
   imp.selected.clear(); $("#range").value = ""; $("#duppages").value = ""; changed();
 };
@@ -495,6 +511,8 @@ function push(o) { imp.redo = []; imp.ops.push(o); }
 function undo() { if (imp.ops.length) imp.redo.push(imp.ops.pop()); imp.selected.clear(); changed(); }
 function redo() { if (imp.redo.length) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); }
 $("#undo").onclick = undo;
+$("#redo").onclick = redo;
+$("#clearops").onclick = async () => { if (await askYes(t("Cancellare tutte le attività registrate?"))) { imp.ops = []; imp.redo = []; imp.selected.clear(); changed(); } };
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
 // Anteprima accesa: immagine del foglio. Spenta: solo ingombro e numero di ogni pagina, disegnati sul foglio
@@ -757,7 +775,7 @@ form.onsubmit = async e => {
 listPresets(); modeFields();
 
 // ---- finestra "Ordina pagine": riusa le operazioni del pannello, senza duplicarne la logica
-const sortdlg = $("#sortdlg"), bleeddlg = $("#impbleeddlg");
+const sortdlg = $("#sortdlg");
 let sortSnapshot = null;
 $("#sortopen").onclick = () => {
   if (!val("input_id")) return toast(t("Scegli un PDF"));
@@ -782,19 +800,11 @@ $("#sortok").onclick = () => sortdlg.close();
 $("#sortcancel").onclick = () => { imp.ops = sortSnapshot; imp.redo = []; changed(); sortdlg.close(); };
 sortdlg.addEventListener("close", () => { imp.selected.clear(); $("#range").value = ""; });
 
-// ---- "Abbondanze" dalla vista impose: stessi campi delle impostazioni
-$("#impbleedopen").onclick = () => {
-  bleeddlg.querySelector("[name=bmm]").value = num("bleed");
-  bleeddlg.querySelector("[name=bmethod]").value = val("bleed_mode");
-  bleeddlg.showModal();
-};
-$("#impbleedok").onclick = e => {
-  e.preventDefault();
-  form.elements.bleed.value = bleeddlg.querySelector("[name=bmm]").value;
-  form.elements.bleed_mode.value = bleeddlg.querySelector("[name=bmethod]").value;
-  bleeddlg.close(); changed();
-};
-$("#impbleedcancel").onclick = () => bleeddlg.close();
+// ---- "Abbondanza" nella barra pagine: stessi campi della barra impose, tenuti allineati
+function syncBleed() { const pb = { v: $("#pbleed"), m: $("#pbleed_mode") }; pb.v.value = form.elements.bleed.value; pb.m.value = form.elements.bleed_mode.value; }
+for (const [mine, theirs] of [[$("#pbleed"), "bleed"], [$("#pbleed_mode"), "bleed_mode"]])
+  mine.onchange = () => { form.elements[theirs].value = mine.value; form.elements[theirs].dispatchEvent(new Event("change", { bubbles: true })); };
+$("#pbleedread").onclick = async () => { await $("#bleedread").onclick(); syncBleed(); };
 
 // allineamento del testo: tre icone al posto del menu (il select resta la fonte del valore)
 form.querySelectorAll("[data-align]").forEach(b => b.onclick = () => {

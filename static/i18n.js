@@ -272,6 +272,13 @@ const T = {
   "Aggiungi pagine": ["Add pages", "Añadir páginas", "Adicionar páginas", "Seiten hinzufügen"],
   "Sposta prima della pagina:": ["Move before page:", "Mover antes de la página:", "Mover antes da página:", "Vor Seite verschieben:"],
   "Azioni sulle pagine": ["Page actions", "Acciones sobre páginas", "Ações nas páginas", "Seitenaktionen"],
+  "Cronologia attività": ["Activity history", "Historial de actividad", "Histórico de atividades", "Aktivitätsverlauf"],
+  "Nessuna attività registrata": ["No activity yet", "Sin actividad", "Nenhuma atividade", "Noch keine Aktivität"],
+  "Torna a questo punto": ["Go back to this step", "Volver a este paso", "Voltar a este passo", "Zu diesem Schritt zurück"],
+  "Ripristina fino a qui": ["Restore up to here", "Restaurar hasta aquí", "Restaurar até aqui", "Bis hierher wiederherstellen"],
+  "Cancellare tutte le attività registrate?": ["Clear all recorded activity?", "¿Borrar toda la actividad?", "Apagar todas as atividades?", "Alle Aktivitäten löschen?"],
+  "Ripristina": ["Redo", "Rehacer", "Refazer", "Wiederholen"],
+  "Cancella tutto": ["Clear all", "Borrar todo", "Limpar tudo", "Alles löschen"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],
@@ -422,8 +429,6 @@ function applyUnits(from) {
     if (from && from !== prefs.units && el.value !== "") el.value = fromMm(from === "in" ? Number(el.value) * 25.4 : Number(el.value));
   }
   for (const u of document.querySelectorAll(".u")) u.textContent = ` (${unit()})`;
-  const b = $("#impbleeddlg [name=bmm]");
-  if (from && from !== prefs.units && b.value !== "") b.value = fromMm(from === "in" ? Number(b.value) * 25.4 : Number(b.value));
 }
 function applyPrefs(prev = {}) {
   document.documentElement.lang = prefs.lang;

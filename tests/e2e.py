@@ -73,7 +73,7 @@ with sync_playwright() as p:
     page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
     expect(page.locator("#ops li").last).to_contain_text("Rifila e sposta")
     assert page.input_value("#ileft [name=trim_top]") == "0"
-    page.fill("#range", "3"); page.click("[data-op=gray]")
+    page.locator("#thumbs figure").nth(2).click(); page.click("[data-op=gray]")
     expect(page.locator("#ops li").last).to_contain_text("Bianco e nero")
     page.click("#togsettings"); expect(page.locator("#iright")).to_be_hidden()
     page.click("#togsettings"); expect(page.locator("#iright")).to_be_visible()

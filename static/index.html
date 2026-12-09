@@ -42,8 +42,15 @@
     <button type="button" id="togpages" class="edgebtn" aria-label="Comprimi o espandi la barra delle pagine" title="Comprimi o espandi la barra delle pagine">▶</button>
     <aside id="ileft">
       <h2>Pagine</h2>
-      <input id="range" placeholder="1-3,5,ultima · pari · dispari">
-      <div class="row"><button id="impbleedopen">Abbondanze…</button></div>
+      <input id="range" hidden>
+      <details id="history" class="hl" open><summary>Cronologia attività <span id="opcount"></span></summary>
+        <ol id="ops"></ol><p class="hint" id="nohist">Nessuna attività registrata</p>
+        <div class="row"><button id="undo" type="button">↶ Annulla</button><button id="redo" type="button">↷ Ripristina</button><button id="clearops" type="button">Cancella tutto</button></div>
+      </details>
+      <details><summary>Abbondanza</summary>
+        <label class="bleedrow">Abbondanza<span class="u"></span> <input id="pbleed" type="number" step="any" min="0" inputmode="decimal"><button type="button" id="pbleedread" class="icon" title="Leggi l'abbondanza dal PDF" aria-label="Leggi l'abbondanza dal PDF">↺</button></label>
+        <label>Origine <select id="pbleed_mode"><option value="existing">Già nel PDF</option><option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
+      </details>
       <details open><summary>Azioni sulle pagine</summary>
         <button id="sortopen" class="primary">Ordina pagine…</button>
         <div class="tools">
@@ -95,7 +102,6 @@
         <button id="sizeopen" title="Porta tutte le pagine allo stesso formato"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> Dimensioni pagine…</button>
         <button id="splitopen" title="Divide il PDF in più file"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/><path d="M4 7v14h11" /></svg> Dividi in file…</button>
       </details>
-      <ol id="ops"></ol><button id="undo">Annulla ultima</button>
       <div class="row"><button id="thumbprev">◀</button><span id="thumbinfo"></span><button id="thumbnext">▶</button></div>
       <div id="thumbs"></div>
     </aside>
@@ -249,14 +255,6 @@
   <div id="sortgrid"></div>
   <p class="hint">Clic per selezionare, Maiusc+clic per un intervallo, trascina per spostare una pagina.</p>
   <div class="dlg-f"><button id="sortcancel">Chiudi senza applicare</button><button id="sortok" class="primary">Applica</button></div>
-</dialog>
-<dialog id="impbleeddlg">
-  <h2>Abbondanze</h2>
-  <label>Misura<span class="u"></span> <input name="bmm" type="number" step="0.5" min="0" max="20" value="3"></label>
-  <label>Metodo <select name="bmethod"><option value="existing">Già nel PDF (solo rifilo)</option>
-    <option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
-  <p class="hint">Si applica a tutte le pagine del lavoro.</p>
-  <div class="dlg-f"><button id="impbleedcancel">Annulla</button><button id="impbleedok" class="primary">Applica</button></div>
 </dialog>
 <dialog id="prefsdlg">
   <h2>Preferenze</h2>

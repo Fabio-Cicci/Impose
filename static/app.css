@@ -372,3 +372,33 @@ details.sub { margin-left: 4px }
 .chip { display: inline-block; padding: 0 6px; margin: 1px 2px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line2); font-size: 11px }
 .chip.bad { background: #fde8e8; border-color: var(--warn); color: var(--warn); font-weight: 700 }
 .chip.cmyk { background: #e3f4fb } .chip.rgb { background: #fdeede } .chip.spot { background: #f3e8fb }
+
+/* barre impose compatte */
+#iright, #ileft { padding: 10px; font-size: 12.5px }
+#iright details, #ileft details { padding: 6px 8px; margin-bottom: 5px }
+#iright details[open] > summary, #ileft details[open] > summary { margin-bottom: 6px }
+#iright summary, #ileft summary { font-size: 12.5px }
+#iright :is(input, select, button), #ileft :is(input, select, button) { padding: 4px 7px }
+#iright label, #ileft details label:not(.flag) { margin-bottom: 4px }
+#ileft details label:not(.flag):not(.bleedrow) { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mute) }
+#ileft details label:not(.flag) > :is(input, select) { width: 58%; flex: none; margin: 0 }
+#ileft .bleedrow > input { width: 64px }
+#ileft .tools { margin: 4px 0; gap: 4px }
+#ileft details > button { margin-bottom: 4px }
+#ileft details details { background: transparent; border-color: var(--line); margin-left: 0 }
+#iright h2, #ileft h2 { margin: 0 0 6px }
+#iright .pdfrow { margin-bottom: 6px }
+#iright .row, #ileft .row { margin: 4px 0 }
+.rotbox { margin: 2px 0; gap: 4px }
+/* cronologia in evidenza */
+details.hl { border: 1.5px solid var(--accent); background: var(--accent-soft) }
+details.hl > summary { color: var(--accent) }
+#ops { list-style: none; margin: 0 0 6px; padding: 0; max-height: 150px; overflow-y: auto; counter-reset: op }
+#ops li { counter-increment: op; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 6px; margin-bottom: 3px; background: var(--panel); border: 1px solid var(--line2); border-radius: 6px; color: var(--ink); cursor: pointer; word-break: break-word }
+#ops li::before { content: counter(op) "."; color: var(--accent); font-weight: 700; margin-right: 4px }
+#ops li span { flex: 1 }
+#ops li:hover { border-color: var(--accent) }
+#ops li.future { opacity: .5; border-style: dashed }
+#ops li button { padding: 0 6px; line-height: 1.3 }
+#history .row { gap: 4px } #history .row button { flex: 1; padding: 4px 5px }
+#history .hint { margin: 2px 0 6px }
