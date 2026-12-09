@@ -1,5 +1,6 @@
 // Vista "Impose e pagine": miniature a sinistra, foglio al centro, impostazioni a destra.
-const imp = { ops: [], redo: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0 };
+const imp = { ops: [], redo: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0,
+  gapsX: null, gapsY: null, gapBase: "0", slotRot: {} }; // interspazi modificati dal foglio; rotazioni di un solo riquadro
 const form = $("#impose");
 const val = name => form.elements[name].value;
 // le misure sono mostrate in mm o pollici secondo le preferenze, ma al motore arrivano sempre in mm
@@ -52,6 +53,9 @@ function params() {
     "mark_length", "mark_width", "mark_offset", "trim_left", "trim_right", "trim_top", "trim_bottom",
     "shift_x", "shift_y", "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center"]) p[n] = form.elements[n].checked;
+  if (imp.gapsX) p.gaps_x = imp.gapsX;
+  if (imp.gapsY) p.gaps_y = imp.gapsY;
+  if (Object.keys(imp.slotRot).length) p.slot_rot = imp.slotRot;
   p.stamps = val("stamp_text") ? [{ text: val("stamp_text"), pages: val("stamp_pages"), x: num("stamp_x"), y: num("stamp_y"),
     size: num("stamp_size"), start: num("stamp_start"), pad: num("stamp_pad"), align: val("stamp_align"),
     font: val("stamp_font"), rotate: Number(val("stamp_rotate")) }] : [];
@@ -256,12 +260,20 @@ function resetImpose() {
   $("#sheetbox").hidden = true; $("#slottip").hidden = true;
   $("#overlay").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
-  modeFields();
+  clearGaps(); modeFields();
 }
 
 let timer;
 function changed() { clearTimeout(timer); timer = setTimeout(update, 400); }
-function onFormChange(e) {
+const gapsSet = () => !!(imp.gapsX || imp.gapsY);
+function clearGaps() { imp.gapsX = imp.gapsY = null; imp.slotRot = {}; form.elements.gap.classList.remove("overridden"); }
+async function onFormChange(e) {
+  const name = e.target.name;
+  if (name === "gap" && gapsSet()) { // gli interspazi del foglio verrebbero sovrascritti: chiede conferma
+    if (!(await askYes("Sostituire gli interspazi modificati singolarmente con questo valore?"))) { e.target.value = imp.gapBase; return; }
+    clearGaps();
+  }
+  if (["mode", "cols", "rows"].includes(name)) clearGaps();
   if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
@@ -484,21 +496,39 @@ function drawOverlay() {
     svgEl("title", {}, btn).textContent = `${t("Ruota di 180°")} · ${t("Pagina")} ${s.page}`;
     btn.onclick = e => {
       e.stopPropagation();
+      // pagina ripetuta (step & repeat): ruota solo questo riquadro; altrimenti la pagina nel file
+      if (val("mode") === "step_repeat" || g.slots.filter(o => o.page === s.page).length > 1) {
+        const key = `${g.side}:${s.k}`;
+        if (imp.slotRot[key]) delete imp.slotRot[key]; else imp.slotRot[key] = 180;
+        changed(); return;
+      }
       push({ op: "rotate", pages: String(s.page), angle: 180, at: 1, count: 1 });
       imp.selected.clear(); changed();
     };
   }
 }
-// interspazio: un campo sul bordo del foglio per ogni coppia di pagine adiacenti (modifica il campo «Interspazio» del modulo)
+// interspazio: un campo sul bordo del foglio per ogni coppia di pagine adiacenti; cambia solo il confine di quella coppia
 function gapFields(g) {
   if (!["nup", "cut_stack", "step_repeat"].includes(val("mode"))) return;
   const [sw, sh] = g.sheet, eps = 0.01, seen = new Set(), host = $("#gapfields");
-  const put = (cx, cy) => {
-    const key = `${Math.round(cx * 10)}/${Math.round(cy * 10)}`;
+  const uniq = vals => [...new Set(vals.map(v => Math.round(v * 10)))].sort((a, b) => a - b);
+  const colOf = x => uniq(g.slots.map(s => s.box[0])).indexOf(Math.round(x * 10));
+  const rowOf = y => uniq(g.slots.map(s => s.box[1])).indexOf(Math.round(y * 10));
+  const cols = Number(val("cols")) || 1, rows = Number(val("rows")) || 1;
+  const current = (list, idx) => fromMm(list?.[idx] ?? toMm(form.elements.gap.value));
+  const put = (cx, cy, axis, idx) => {
+    const key = `${axis}${idx}/${Math.round(cx * 10)}/${Math.round(cy * 10)}`;
     if (seen.has(key)) return; seen.add(key);
-    const i = h("input", { type: "number", step: "any", className: "gapfield", value: form.elements.gap.value, title: t("Interspazio") });
+    const i = h("input", { type: "number", step: "any", min: "0", className: "gapfield", value: current(axis === "h" ? imp.gapsX : imp.gapsY, idx), title: t("Interspazio") });
     i.style.left = `${cx / sw * 100}%`; i.style.top = `${cy / sh * 100}%`;
-    i.onchange = () => { form.elements.gap.value = i.value; changed(); };
+    i.onchange = () => {
+      const mm = Math.max(0, toMm(i.value) || 0), base = toMm(form.elements.gap.value);
+      if (!gapsSet()) { imp.gapBase = form.elements.gap.value; form.elements.gap.classList.add("overridden"); }
+      imp.gapsX ??= Array(Math.max(cols - 1, 0)).fill(base);
+      imp.gapsY ??= Array(Math.max(rows - 1, 0)).fill(base);
+      (axis === "h" ? imp.gapsX : imp.gapsY)[idx] = mm;
+      changed();
+    };
     host.append(i);
   };
   const pairs = [];
@@ -508,15 +538,15 @@ function gapFields(g) {
       if (o === s) continue;
       const [ox, oy, ow, oh] = o.box;
       const sameRow = oy < y + hh - eps && oy + oh > y + eps, sameCol = ox < x + w - eps && ox + ow > x + eps;
-      if (sameRow && ox >= x + w - eps && ox - (x + w) < Math.min(w, ow)) pairs.push({ axis: "h", pos: (x + w + ox) / 2, along: y });
-      if (sameCol && oy >= y + hh - eps && oy - (y + hh) < Math.min(hh, oh)) pairs.push({ axis: "v", pos: (y + hh + oy) / 2, along: x });
+      if (sameRow && ox >= x + w - eps && ox - (x + w) < Math.min(w, ow)) pairs.push({ axis: "h", pos: (x + w + ox) / 2, along: y, idx: colOf(x) });
+      if (sameCol && oy >= y + hh - eps && oy - (y + hh) < Math.min(hh, oh)) pairs.push({ axis: "v", pos: (y + hh + oy) / 2, along: x, idx: rowOf(y) });
     }
   }
   // una coppia per campo; le coppie sulla stessa linea si alternano sui due bordi opposti del foglio
   const rank = new Map();
   for (const q of pairs.sort((a, b) => a.along - b.along)) {
     const k = `${q.axis}${Math.round(q.pos * 10)}`, n = rank.get(k) ?? 0; rank.set(k, n + 1);
-    if (q.axis === "h") put(q.pos, n % 2 ? sh : 0); else put(n % 2 ? sw : 0, q.pos);
+    if (q.axis === "h") put(q.pos, n % 2 ? sh : 0, "h", q.idx); else put(n % 2 ? sw : 0, q.pos, "v", q.idx);
   }
 }
 // quote di una pagina: dimensioni, abbondanza e distanze dai bordi del foglio e dalle pagine vicine

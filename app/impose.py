@@ -16,6 +16,9 @@ class Impose(Content):
     cols: int = Field(2, ge=1, le=50)
     rows: int = Field(2, ge=1, le=50)
     gap: float = Field(0, ge=0, le=100)
+    gaps_x: list[float] = Field(default_factory=list, max_length=64)  # interspazio per ogni confine tra colonne (mm); vuoto = gap
+    gaps_y: list[float] = Field(default_factory=list, max_length=64)  # idem tra righe, dall'alto
+    slot_rot: dict[str, Literal[0, 180]] = Field(default_factory=dict)  # rotazione di un solo riquadro: «facciata:posizione»
     duplex: bool = False
     center: bool = True  # blocco di pagine al centro del foglio; altrimenti in alto a sinistra
     signature: int = Field(16, ge=4, le=64, multiple_of=4)
@@ -116,9 +119,11 @@ class Layout:
         o = self.o
         folded = o.mode in ("saddle", "perfect")
         self.gap = 0 if folded else o.gap * MM
+        pick = lambda vals, n: [0 if folded else (vals[i] if len(vals) == n - 1 else o.gap) * MM for i in range(n - 1)]
+        self.gx, self.gy = pick(o.gaps_x, self.cols), pick(o.gaps_y, self.rows)
         sw, sh = o.sheet_w * MM, o.sheet_h * MM
-        self.bw = self.cols * self.w + (self.cols - 1) * self.gap  # ingombro del blocco di pagine
-        self.bh = self.rows * self.h + (self.rows - 1) * self.gap
+        self.bw = self.cols * self.w + sum(self.gx)  # ingombro del blocco di pagine
+        self.bh = self.rows * self.h + sum(self.gy)
         if o.center:
             self.mx, self.my = (sw - self.bw) / 2, (sh - self.bh) / 2
         else:  # angolo in alto a sinistra, a distanza dall'esterno pari a quanto serve fuori dal rifilo
@@ -159,15 +164,16 @@ class Layout:
                 ops.append(f"{x + d * off:.4f} {y:.4f} m {x + d * (off + ln):.4f} {y:.4f} l S")
         return ops + ["Q"]
 
-    def _place(self, ops, xo, i, x, y, clip):
+    def _place(self, ops, xo, i, x, y, clip, spin=0, w=0, h=0):
         cell = self.b.cell(i)
         if cell.short:
             self.warnings.add("Il file non contiene tutta l'abbondanza richiesta: usa specchia o scala")
         name = f"/P{len(xo)}"
         xo[name] = cell.form
         cx1, cy1, cx2, cy2 = clip
+        turn = {0: "", 180: f"-1 0 0 -1 {2 * x + w:.4f} {2 * y + h:.4f} cm "}.get(spin, "")  # 180° attorno al centro del riquadro
         ops.append(f"q {cx1:.4f} {cy1:.4f} {cx2 - cx1:.4f} {cy2 - cy1:.4f} re W n "
-                   f"1 0 0 1 {x:.4f} {y:.4f} cm {name} Do Q")
+                   f"{turn}1 0 0 1 {x:.4f} {y:.4f} cm {name} Do Q")
 
     def _same_size(self, i):
         w, h = self.b.geometry(i)
@@ -184,11 +190,12 @@ class Layout:
             w, h = self.b.geometry(i)
             pad = self.reach
             sw, sh = w + 2 * pad, h + 2 * pad
-            self._place(ops, xo, i, pad, pad, (pad - bleed, pad - bleed, pad + w + bleed, pad + h + bleed))
+            spin = o.slot_rot.get(f"{n}:0", 0)
+            self._place(ops, xo, i, pad, pad, (pad - bleed, pad - bleed, pad + w + bleed, pad + h + bleed), spin, w, h)
             if o.marks:
                 ops += self._marks([pad, pad + w], [pad, pad + h], (pad, pad, pad + w, pad + h), sw, sh)
             trim, outer = (pad, pad, pad + w, pad + h), bleed
-            slots, block = [(pad, pad, w, h, i)], (pad, pad, pad + w, pad + h)
+            slots, block = [(pad, pad, w, h, i, 0, spin)], (pad, pad, pad + w, pad + h)
         elif o.mode == "tile":
             i = side[0]
             w, h = self.b.geometry(i)
@@ -199,28 +206,31 @@ class Layout:
             if o.marks and m >= (o.mark_offset + o.mark_length) * MM:
                 ops += self._marks([m, sw - m], [m, sh - m], (m, m, sw - m, sh - m), sw, sh)
             trim, outer = None, 0
-            slots, block = [(x, y, w, h, i)], (m, m, sw - m, sh - m)
+            slots, block = [(x, y, w, h, i, 0, 0)], (m, m, sw - m, sh - m)
         else:
             sw, sh = o.sheet_w * MM, o.sheet_h * MM
             slots = []
-            xs = [self.mx + c * (self.w + self.gap) for c in range(self.cols)]
-            ys = [self.my + r * (self.h + self.gap) for r in range(self.rows)]
-            inner = min(bleed, self.gap / 2)  # l'abbondanza non invade la pagina vicina
+            xs = [self.mx + c * self.w + sum(self.gx[:c]) for c in range(self.cols)]
+            # righe dall'alto: ysv[r] è il bordo inferiore della riga r (origine in basso)
+            ysv = [self.my + (self.rows - 1 - r) * self.h + sum(self.gy[r:]) for r in range(self.rows)]
+            ys = ysv[::-1]
+            inner = min([bleed] + [g / 2 for g in self.gx + self.gy])  # l'abbondanza non invade la pagina vicina
             folded = o.mode in ("saddle", "perfect")
             for k, i in enumerate(side):
                 if i is None:
                     continue
                 self._same_size(i)
                 r, c = divmod(k, self.cols)
-                x, y = xs[c], ys[self.rows - 1 - r]
+                x, y = xs[c], ysv[r]
                 clip = (x - (bleed if c == 0 else inner),
                         y - (bleed if r == self.rows - 1 else inner),
                         x + self.w + (bleed if c == self.cols - 1 else inner),
                         y + self.h + (bleed if r == 0 else inner))
                 # creep: le pagine dei fogli interni si avvicinano al dorso
                 shift = fold * o.creep * MM * (1 if c == 0 else -1) if folded else 0
-                self._place(ops, xo, i, x + shift, y, clip)
-                slots.append((x + shift, y, self.w, self.h, i))
+                spin = o.slot_rot.get(f"{n}:{k}", 0)
+                self._place(ops, xo, i, x + shift, y, clip, spin, self.w, self.h)
+                slots.append((x + shift, y, self.w, self.h, i, k, spin))
             block = (self.mx, self.my, self.mx + self.bw, self.my + self.bh)
             if o.marks:
                 ops += self._marks([v for x in xs for v in (x, x + self.w)],
@@ -233,6 +243,7 @@ class Layout:
                     ops.append("Q")
             trim, outer = None, 0
         self.geo = self._geometry(sw, sh, slots, block)
+        self.geo["side"] = n
         page = self.out.add_blank_page(page_size=(sw, sh))
         page.obj.Resources = Dictionary(XObject=Dictionary(xo))
         page.obj.Contents = self.out.make_stream("\n".join(ops).encode())
@@ -252,7 +263,8 @@ class Layout:
                 "mark_offset": o.mark_offset, "mark_length": o.mark_length,
                 "block": box(block[0], block[1], block[2] - block[0], block[3] - block[1]),
                 "marks_box": box(block[0] - reach, block[1] - reach, block[2] - block[0] + 2 * reach, block[3] - block[1] + 2 * reach),
-                "slots": [{"page": i + 1, "box": box(x, y, w, h), "rot": self.b.rotation(i)} for x, y, w, h, i in slots]}
+                "slots": [{"page": i + 1, "k": k, "box": box(x, y, w, h), "rot": (self.b.rotation(i) + spin) % 360}
+                          for x, y, w, h, i, k, spin in slots]}
 
     def info(self) -> dict:
         o = self.o

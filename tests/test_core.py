@@ -133,6 +133,32 @@ def test_slot_rotation_in_geometry(tmp_path):
         job.close()
 
 
+def _geo(tmp_path, n=0, pages=3, **kw):
+    from app.impose import Layout
+    src = make_pdf(tmp_path / "t.pdf", pages)
+    job = Layout(lambda doc: src, Impose(**kw))
+    try:
+        job.b.prepare(range(job.total))
+        job.add_side(n)
+        return job.geo
+    finally:
+        job.close()
+
+
+def test_gap_per_boundary(tmp_path):
+    g = _geo(tmp_path, mode="nup", cols=3, rows=1, sheet_w=300, sheet_h=100, gap=2, gaps_x=[5, 20])
+    b = [s["box"] for s in g["slots"]]
+    assert round(b[1][0] - (b[0][0] + b[0][2]), 2) == 5 and round(b[2][0] - (b[1][0] + b[1][2]), 2) == 20
+    g = _geo(tmp_path, mode="nup", cols=1, rows=3, sheet_w=100, sheet_h=300, gap=2, gaps_y=[4, 9])
+    b = [s["box"] for s in g["slots"]]
+    assert round(b[1][1] - (b[0][1] + b[0][3]), 2) == 4 and round(b[2][1] - (b[1][1] + b[1][3]), 2) == 9
+
+
+def test_rotate_single_slot_in_step_repeat(tmp_path):
+    g = _geo(tmp_path, mode="step_repeat", cols=2, rows=1, sheet_w=200, sheet_h=100, slot_rot={"0:1": 180})
+    assert [s["rot"] for s in g["slots"]] == [0, 180] and g["side"] == 0
+
+
 def test_rotation_trim_resize_stamp(tmp_path):
     make_pdf(tmp_path / "t.pdf", 3)
     impose(tmp_path / "t.pdf", tmp_path / "r.pdf",

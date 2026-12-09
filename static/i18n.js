@@ -238,6 +238,7 @@ const T = {
   "Colore segni di taglio": ["Crop mark color", "Color de las marcas de corte", "Cor das marcas de corte", "Farbe der Schnittmarken"],
   "Solo K (nero)": ["K only (black)", "Solo K (negro)", "Só K (preto)", "Nur K (Schwarz)"],
   "100% CMYK (quadricromia)": ["100% CMYK (four-colour)", "100 % CMYK (cuatricromía)", "100% CMYK (quadricromia)", "100 % CMYK (Vierfarb)"],
+  "Sostituire gli interspazi modificati singolarmente con questo valore?": ["Replace the gaps edited individually with this value?", "¿Sustituir los espacios editados individualmente por este valor?", "Substituir os espaços editados individualmente por este valor?", "Einzeln geänderte Abstände durch diesen Wert ersetzen?"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],
