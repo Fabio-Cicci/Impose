@@ -97,6 +97,23 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     assert page.input_value("#impose [name=bleed_mode]") != "mirror"
     page.click("#undo"); page.click("#redo")  # undo/redo restano coerenti
+    # lavoro .impose trascinato dove va un PDF: si apre con la cronologia completa
+    import json, zipfile
+    proj = out / "prova.impose"
+    with zipfile.ZipFile(proj, "w") as z:
+        z.write(out / "biglietto.pdf", "files/1-biglietto.pdf")
+        ref = {"$file": "files/1-biglietto.pdf", "name": "biglietto.pdf", "kind": "pdf"}
+        z.writestr("project.json", json.dumps({"format": "impose", "version": 1, "impose": {
+            "fields": {"input_id": ref, "mode": "nup", "cols": "2", "rows": "1", "gap": "3"},
+            "ops": [{"op": "delete", "pages": "1", "at": 1, "count": 1}],
+            "history": {"log": [{"set": {"text": "Interspazio: 0 → 3", "from": {"gap": "0"}, "to": {"gap": "3"}}}, {"op": 0}],
+                        "redo": [{"set": {"text": "Colonne: 2 → 3", "from": {"cols": "2"}, "to": {"cols": "3"}}}]}}}))
+    page.set_input_files("#up-impdf", str(proj))
+    expect(page.locator("#askdlg")).to_be_visible(); page.click("#askdlg button.primary")  # conferma: il lavoro aperto si chiude
+    expect(page.locator("#ops li").first).to_contain_text("Interspazio: 0 → 3", timeout=20_000)
+    expect(page.locator("#ops li")).to_have_count(3)
+    expect(page.locator("#ops li.future")).to_have_count(1)
+    assert page.input_value("#impose [name=gap]") == "3"
     # quota: altri 4 lavori completano le 50.000 pagine, il successivo è rifiutato
     asset = page.evaluate("""async () => (await (await fetch('/api/assets')).json()).find(a => a.name === 'base.pdf').id""")
     codes = page.evaluate("""async id => (await fetch('/api/jobs', {method: 'POST', headers: {'X-Requested-With': 'vdp'},

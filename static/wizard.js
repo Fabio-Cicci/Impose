@@ -5,6 +5,7 @@ function openWizard() {
 }
 
 async function receive(zone, file) {
+  if (isProject(file)) { $("#wizard").hidden = true; return openProjectFile(file); }
   if (!file || zone.classList.contains("busy")) return;
   zone.classList.add("busy");
   try {
@@ -23,7 +24,7 @@ for (const zone of document.querySelectorAll(".drop")) {
   input.onchange = () => { receive(zone, input.files[0]); input.value = ""; };
   zone.ondragover = e => { e.preventDefault(); zone.classList.add("over"); };
   zone.ondragleave = () => zone.classList.remove("over");
-  zone.ondrop = e => { e.preventDefault(); zone.classList.remove("over"); receive(zone, e.dataTransfer.files[0]); };
+  zone.ondrop = e => { e.preventDefault(); e.stopPropagation(); zone.classList.remove("over"); receive(zone, e.dataTransfer.files[0]); };
 }
 // un file lasciato fuori dal riquadro non deve far uscire dall'applicazione
 for (const type of ["dragover", "drop"]) $("#wizard").addEventListener(type, e => e.preventDefault());

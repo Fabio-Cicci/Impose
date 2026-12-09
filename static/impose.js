@@ -97,6 +97,7 @@ $("#up-impdf").onchange = async e => {
   const file = e.target.files[0];
   e.target.value = "";
   if (!file) return;
+  if (isProject(file)) return openProjectFile(file);
   const f = new FormData();
   f.append("file", file);
   try { await usePdf(await uploadPdf(f)); } catch (err) { toast(err); }
@@ -279,7 +280,7 @@ function changed(name) { if (name !== true) trackSettings(name); clearTimeout(ti
 // ---- cronologia delle impostazioni: ogni modifica ai campi (e ai ritocchi sul foglio) è una voce annullabile
 const snap = () => {
   const o = {};
-  for (const e of form.elements) if (e.name && e.name !== "input_id" && !/^(trim|shift)_/.test(e.name)) o[e.name] = e.type === "checkbox" ? e.checked : e.value;
+  for (const e of form.elements) if (e.name && !/_id$|^(trim|shift)_/.test(e.name)) o[e.name] = e.type === "checkbox" ? e.checked : e.value;
   o._gapsX = JSON.stringify(imp.gapsX); o._gapsY = JSON.stringify(imp.gapsY); o._slotRot = JSON.stringify(imp.slotRot);
   return o;
 };

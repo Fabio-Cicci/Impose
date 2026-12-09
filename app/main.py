@@ -1,4 +1,5 @@
 import base64
+import logging
 import json
 import os
 import io
@@ -224,6 +225,43 @@ async def upload(request):
         fail(str(e))
     aid = storage.register("API", request.state.tenant, kind, path, name, meta)
     return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def project_open(request):
+    """Apre un lavoro .impose trascinato nell'interfaccia: reimporta i PDF e restituisce il progetto."""
+    from . import project
+
+    tenant = request.state.tenant
+    if not request.headers.get("content-length"):
+        fail("Lunghezza richiesta", 411)
+    async with request.form(max_files=1) as form:
+        f = form.get("file")
+        if not getattr(f, "filename", None):
+            fail("File mancante")
+        tmp = storage.new_path(tenant, ".impose")
+        with tmp.open("wb") as out:
+            while chunk := await f.read(1 << 20):
+                out.write(chunk)
+
+    def ingest(kind, path, name):
+        try:
+            meta = inspect(kind, path, name)
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        return storage.register("API", tenant, kind, path, name, meta), meta
+
+    try:
+        body = await run_in_threadpool(project.unpack, tenant, tmp, ingest)
+    except ValueError as e:
+        fail(str(e))
+    except Exception:
+        logging.exception("apertura del lavoro fallita")
+        fail("Apertura non riuscita: file danneggiato o illeggibile")
+    finally:
+        tmp.unlink(missing_ok=True)
+    return JSONResponse({"project": body, "name": Path(f.filename).name})
 
 
 def _src(request, b) -> dict:
@@ -657,6 +695,7 @@ app = Starlette(
         Route("/api/me", me),
         Route("/api/invites", invite, methods=["POST"]),
         Route("/api/upload/{kind}", upload, methods=["POST"]),
+        Route("/api/project/open", project_open, methods=["POST"]),
         Route("/api/pages/info", pages_info, methods=["POST"]),
         Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
