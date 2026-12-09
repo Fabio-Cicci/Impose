@@ -271,6 +271,7 @@ const T = {
   "Profili colore": ["Color profiles", "Perfiles de color", "Perfis de cor", "Farbprofile"],
   "Aggiungi pagine": ["Add pages", "Añadir páginas", "Adicionar páginas", "Seiten hinzufügen"],
   "Sposta prima della pagina:": ["Move before page:", "Mover antes de la página:", "Mover antes da página:", "Vor Seite verschieben:"],
+  "Azioni sulle pagine": ["Page actions", "Acciones sobre páginas", "Ações nas páginas", "Seitenaktionen"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],

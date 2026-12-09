@@ -69,7 +69,7 @@ with sync_playwright() as p:
     page.click("#prefsbtn"); expect(page.locator("#prefsdlg")).to_be_visible()
     page.click("#prefsok"); expect(page.locator("#appmenulist")).to_be_hidden()
     # rifila e sposta solo sulla pagina 2; bianco e nero sulla 3; barre comprimibili
-    page.click("#ileft details:has(#trimapply) summary")
+    page.click("#ileft summary:text-is('Rifila e sposta')")
     page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
     expect(page.locator("#ops li").last).to_contain_text("Rifila e sposta")
     assert page.input_value("#ileft [name=trim_top]") == "0"
