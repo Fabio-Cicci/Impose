@@ -441,10 +441,16 @@ function listOps() {
   }));
 }
 for (const b of document.querySelectorAll("[data-op]")) {
-  b.onclick = () => {
+  b.onclick = async () => {
     if (!val("input_id")) return toast(t("Scegli un PDF"));
-    const op = b.dataset.op, pages = $("#range").value.trim(), at = Number($("#at").value) || 1;
+    const op = b.dataset.op, pages = $("#range").value.trim();
+    let at = Number($("#at").value) || 1;
     if (["delete", "keep", "duplicate", "move"].includes(op) && !pages) return toast(t("Seleziona o scrivi le pagine"));
+    if (op === "move") {
+      const v = await ask(t("Sposta prima della pagina:"), String(at), { type: "number" });
+      if (!v) return;
+      at = Math.max(1, Math.floor(Number(v)) || 1);
+    }
     const o = { op, pages, at, count: Number($("#count").value) || 1 };
     if (op === "insert_blank") o.pages = "";
     if (op === "rotate") {
