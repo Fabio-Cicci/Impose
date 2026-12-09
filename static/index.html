@@ -33,13 +33,15 @@
     <button id="logout">Esci</button>
   </header>
   <div id="iview">
+    <button type="button" id="togsettings" class="edgebtn" aria-label="Comprimi o espandi la barra impose" title="Comprimi o espandi la barra impose">◀</button>
+    <button type="button" id="togpages" class="edgebtn" aria-label="Comprimi o espandi la barra delle pagine" title="Comprimi o espandi la barra delle pagine">▶</button>
     <aside id="ileft">
       <h2>Pagine</h2>
       <input id="range" placeholder="1-3,5,ultima · pari · dispari">
       <div class="row"><button id="sortopen" class="primary">Ordina pagine…</button><button id="impbleedopen">Abbondanze…</button></div>
       <div class="tools">
         <button data-op="delete" title="Elimina le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg> Elimina</button>
-        <button data-op="duplicate" title="Duplica le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg> Duplica</button>
+        <button data-op="gray" title="Trasforma le pagine indicate da colore a bianco e nero (scala di grigi)"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg> Bianco e nero</button>
         <button data-op="keep" title="Tiene solo le pagine indicate"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Estrai</button>
         <button data-op="move" title="Sposta le pagine prima della posizione indicata"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg> Sposta in</button>
         <button data-op="insert_blank" title="Inserisce pagine bianche"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M12 11v6M9 14h6"/></svg> Bianca in</button>
@@ -61,9 +63,17 @@
         <button id="bookopen" title="Da un file già imposto torna alle pagine singole"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg> Annulla booklet…</button>
         <button id="splitopen" title="Divide il PDF in più file"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4"/><path d="M4 7v14h11" /></svg> Dividi in file…</button>
       </details>
+      <details id="dupbox"><summary>Duplica pagine <span class="sumfield"><input id="dupcount" type="number" min="1" max="1000" value="1" title="Numero copie" aria-label="Numero copie"> copie</span></summary>
+        <label>Pagine <input id="duppages" placeholder="numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
+        <label class="flag"><input type="radio" name="dupmode" value="collate" checked> Fascicolato (111, 222, 333…)</label>
+        <label class="flag"><input type="radio" name="dupmode" value="plain"> Non fascicolato (123, 123, 123…)</label>
+        <button type="button" id="dupbtn" class="primary">Duplica</button>
+      </details>
       <details><summary>Rifila e sposta</summary>
+        <label>Pagine <input id="trimpages" placeholder="tutte · numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
         <div class="cross"><label class="ct" title="Rifila alto" aria-label="Rifila alto"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 4h16" stroke-width="4.5"/></svg><span class="u"></span><input form="impose" name="trim_top" type="number" step="0.5" value="0"></label><label class="cl" title="Rifila sinistra" aria-label="Rifila sinistra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 4v16" stroke-width="4.5"/></svg><span class="u"></span><input form="impose" name="trim_left" type="number" step="0.5" value="0"></label><label class="cr" title="Rifila destra" aria-label="Rifila destra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M20 4v16" stroke-width="4.5"/></svg><span class="u"></span><input form="impose" name="trim_right" type="number" step="0.5" value="0"></label><label class="cb" title="Rifila basso" aria-label="Rifila basso"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 20h16" stroke-width="4.5"/></svg><span class="u"></span><input form="impose" name="trim_bottom" type="number" step="0.5" value="0"></label></div>
-        <div class="colrow"><label title="Sposta X" aria-label="Sposta X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input name="shift_x" form="impose" type="number" step="0.5" value="0"></label><label title="Sposta Y (+ su)" aria-label="Sposta Y (+ su)"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input name="shift_y" form="impose" type="number" step="0.5" value="0"></label></div>
+        <div class="colrow"><label title="Sposta X" aria-label="Sposta X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input name="shift_x" form="impose" type="number" step="0.5" value="0"></label><label title="Sposta Y (+ giù, dall'alto)" aria-label="Sposta Y (+ giù, dall'alto)"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input name="shift_y" form="impose" type="number" step="0.5" value="0"></label></div>
+              <button type="button" id="trimapply" class="primary">Applica</button>
       </details>
       <details><summary>Inserisci da file / riordina</summary>
         <select id="insert_id"></select><input id="insert_pages" placeholder="pagine del file: tutte">
@@ -277,6 +287,7 @@
 </dialog>
 <dialog id="halvedlg">
   <h2>Dividi pagine</h2>
+  <label>Pagine <input name="pages" placeholder="tutte · numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
   <label>Taglio <select name="direction"><option value="vertical">Verticale: sinistra e destra</option><option value="horizontal">Orizzontale: sopra e sotto</option></select></label>
   <label>Margine da togliere<span class="u"></span> <input name="margin" type="number" step="any" value="0" min="0"></label>
   <p class="hint">Ogni pagina diventa due pagine, nell'ordine di lettura. Il risultato è un nuovo file, scelto subito per il lavoro.</p>
@@ -301,9 +312,10 @@
 </dialog>
 <dialog id="joindlg">
   <h2>Unisci 2 pagine</h2>
+  <label>Pagine <input name="pages" placeholder="tutte · numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
   <label>Disposizione <select name="dir"><option value="h">Affiancate (sinistra e destra)</option><option value="v">Una sopra l'altra</option></select></label>
-  <p class="hint">Crea pagine doppie da due pagine consecutive, senza segni né spazio. Imposta il layout; poi genera il PDF imposto.</p>
-  <div class="dlg-f"><button id="joincancel">Annulla</button><button id="joinok" class="primary">Applica</button></div>
+  <p class="hint">Le pagine scelte vengono unite due a due (la prima con la seconda, la terza con la quarta…). Le altre restano come sono. Il risultato è un nuovo file, scelto subito per il lavoro.</p>
+  <div class="dlg-f"><button id="joincancel">Annulla</button><button id="joinok" class="primary">Unisci</button></div>
 </dialog>
 <dialog id="fontdlg" class="wide">
   <h2>Scegli font</h2>

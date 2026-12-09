@@ -281,10 +281,11 @@ async def halve(request):
     if not 0 <= margin <= 50:
         fail("Margine fuori limite (0-50 mm)")
     path = storage.new_path(request.state.tenant, ".pdf")
+    pages = str(b.get("pages") or "")[:4000]
 
     def run():
         try:
-            pagetools.halve_pages(Path(src["path"]), path, direction, margin)
+            pagetools.halve_pages(Path(src["path"]), path, direction, margin, pages)
             return inspect("pdf", path, "")
         except Exception:
             path.unlink(missing_ok=True)
@@ -292,6 +293,29 @@ async def halve(request):
 
     meta = await guarded(run)
     name = f"{Path(src['name']).stem} (pagine divise).pdf"
+    aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
+    return JSONResponse({"id": aid, "name": name, "meta": meta})
+
+
+@private
+async def join(request):
+    """Unisci pagine: le pagine scelte vengono affiancate (o sovrapposte) due a due."""
+    b = await body(request)
+    src = _src(request, b)
+    direction = str(b.get("direction") or "h")
+    pages = str(b.get("pages") or "")[:4000]
+    path = storage.new_path(request.state.tenant, ".pdf")
+
+    def run():
+        try:
+            pagetools.join_pages(Path(src["path"]), path, direction, pages)
+            return inspect("pdf", path, "")
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+
+    meta = await guarded(run)
+    name = f"{Path(src['name']).stem} (pagine unite).pdf"
     aid = storage.register("API", request.state.tenant, "pdf", path, name, meta)
     return JSONResponse({"id": aid, "name": name, "meta": meta})
 
@@ -611,6 +635,7 @@ app = Starlette(
         Route("/api/booklet/detect", booklet_detect, methods=["POST"]),
         Route("/api/booklet/undo", booklet_undo, methods=["POST"]),
         Route("/api/pages/halve", halve, methods=["POST"]),
+        Route("/api/pages/join", join, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
         Route("/api/fonts/file", font_file),

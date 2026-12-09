@@ -50,8 +50,8 @@ function params() {
   const p = { ops: imp.ops };
   for (const n of ["mode", "bleed_mode", "resize_mode", "mark_color"]) p[n] = val(n);
   for (const n of ["sheet_w", "sheet_h", "cols", "rows", "gap", "signature", "creep", "overlap", "margin", "bleed",
-    "mark_length", "mark_width", "mark_offset", "trim_left", "trim_right", "trim_top", "trim_bottom",
-    "shift_x", "shift_y", "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
+    "mark_length", "mark_width", "mark_offset",
+    "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center"]) p[n] = form.elements[n].checked;
   if (imp.gapsX) p.gaps_x = imp.gapsX;
   if (imp.gapsY) p.gaps_y = imp.gapsY;
@@ -203,18 +203,15 @@ $("#splitok").onclick = async () => {
   } catch { /* messaggio già mostrato da api() */ }
 };
 
-// unisci 2 pagine: è un N-up 1×2 senza segni né spazio, con il foglio grande quanto la coppia
+// unisci 2 pagine: le pagine scelte diventano pagine doppie; il nuovo file sostituisce quello di lavoro
 const joindlg = $("#joindlg");
 $("#joinopen").onclick = () => { if (needPdf()) joindlg.showModal(); };
 $("#joincancel").onclick = () => joindlg.close();
 $("#joinok").onclick = async () => {
-  const first = (await pageInfo()).rows[0], dir = dlgField(joindlg, "dir").value;
-  const f = form.elements;
-  f.mode.value = "nup"; f.duplex.checked = false; f.marks.checked = false; f.gap.value = "0";
-  f.cols.value = dir === "h" ? 2 : 1; f.rows.value = dir === "h" ? 1 : 2;
-  f.sheet_w.value = fromMm(first.w * (dir === "h" ? 2 : 1)); f.sheet_h.value = fromMm(first.h * (dir === "v" ? 2 : 1));
-  f.bleed.value = "0"; f.resize_w.value = "0"; f.resize_h.value = "0"; f.resize_mode.value = "none";
-  joindlg.close(); syncPreset(); changed();
+  try {
+    const a = await api("pages/join", { input_id: val("input_id"), direction: dlgField(joindlg, "dir").value, pages: dlgField(joindlg, "pages").value.trim() });
+    joindlg.close(); await usePdf(a);
+  } catch { /* messaggio già mostrato da api() */ }
 };
 // dividi pagine: ogni pagina diventa due; il nuovo file sostituisce quello di lavoro
 const halvedlg = $("#halvedlg");
@@ -222,7 +219,7 @@ $("#halveopen").onclick = () => { if (needPdf()) halvedlg.showModal(); };
 $("#halvecancel").onclick = () => halvedlg.close();
 $("#halveok").onclick = async () => {
   try {
-    const a = await api("pages/halve", { input_id: val("input_id"), direction: dlgField(halvedlg, "direction").value,
+    const a = await api("pages/halve", { input_id: val("input_id"), direction: dlgField(halvedlg, "direction").value, pages: dlgField(halvedlg, "pages").value.trim(),
       margin: toMm(dlgField(halvedlg, "margin").value) || 0 });
     halvedlg.close(); await usePdf(a);
   } catch { /* messaggio già mostrato da api() */ }
@@ -274,10 +271,29 @@ async function onFormChange(e) {
     clearGaps();
   }
   if (["mode", "cols", "rows"].includes(name)) clearGaps();
+  if (name === "mode") { form.elements.cols.value = 1; form.elements.rows.value = 1; } // cambiando modo si riparte da 1 × 1
   if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
+  if (SCALE_DEPS.includes(name)) await syncScale();
   changed();
+}
+// scala: in percentuale larghezza e altezza seguono la percentuale; «adatta» e «riempi» usano lo spazio di ogni pagina sul foglio
+const SCALE_DEPS = ["resize_mode", "resize_pct", "mode", "cols", "rows", "gap", "sheet_w", "sheet_h", "preset", "orient", "bleed", "marks", "mark_length", "mark_offset"];
+async function syncScale() {
+  const mode = val("resize_mode"), f = form.elements;
+  if (!val("input_id")) return;
+  if (mode === "percent") {
+    const first = (await pageInfo()).rows[0], k = (Number(val("resize_pct")) || 100) / 100;
+    f.resize_w.value = fromMm(first.w * k); f.resize_h.value = fromMm(first.h * k);
+  } else if ((mode === "fit" || mode === "fill") && ["nup", "cut_stack", "step_repeat"].includes(val("mode"))) {
+    const reach = Math.max(num("bleed"), f.marks.checked ? num("mark_offset") + num("mark_length") : 0);
+    const cols = Math.max(1, Number(val("cols")) || 1), rows = Math.max(1, Number(val("rows")) || 1);
+    const gx = imp.gapsX ? imp.gapsX.reduce((a, b) => a + b, 0) : (cols - 1) * num("gap");
+    const gy = imp.gapsY ? imp.gapsY.reduce((a, b) => a + b, 0) : (rows - 1) * num("gap");
+    const w = (num("sheet_w") - 2 * reach - gx) / cols, hh = (num("sheet_h") - 2 * reach - gy) / rows;
+    if (w > 0 && hh > 0) { f.resize_w.value = fromMm(w); f.resize_h.value = fromMm(hh); }
+  }
 }
 form.onchange = onFormChange;
 // "Rifila e sposta" sta nella barra delle pagine ma fa parte dello stesso modulo
@@ -369,13 +385,15 @@ function ranges(set) {
   return out.map(([a, b]) => (a === b ? a : `${a}-${b}`)).join(",");
 }
 const NAMES = { delete: "Elimina", keep: "Estrai", reverse: "Inverti sequenza pagine", rotate: "Ruota", insert_blank: "Pagine bianche",
-  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri" };
+  insert: "Inserisci file", duplicate: "Duplica", move: "Sposta", shuffle: "Riordina", interleave: "Fondi fronti/retri", trim: "Rifila e sposta", gray: "Bianco e nero" };
 function listOps() {
   $("#ops").replaceChildren(...imp.ops.map((o, i) => {
     const del = h("button", { type: "button", title: "Rimuovi" }, "×");
     del.onclick = () => { imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
     const detail = o.op === "interleave" ? (o.reverse ? t("retri al contrario") : "") : o.op === "shuffle" ? o.rule : ["insert_blank", "insert"].includes(o.op) ? `${t("in posizione")} ${o.at}`
-      : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}` : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
+      : o.op === "rotate" ? `${o.angle}° ${o.pages || t("tutte")}`
+      : o.op === "duplicate" ? `${o.pages} ×${o.count} ${o.collate === false ? t("non fascicolato") : t("fascicolato")}`
+      : o.op === "trim" ? `${o.pages || t("tutte")}`  : o.op === "move" ? `${o.pages} → ${t("prima di")} ${o.at}` : o.pages || t("tutte");
     return h("li", {}, `${t(NAMES[o.op])} ${detail} `, del);
   }));
 }
@@ -403,6 +421,26 @@ for (const b of document.querySelectorAll("[data-op]")) {
     changed();
   };
 }
+// duplica pagine: copie (fascicolate o no) delle pagine scelte
+$("#dupbox summary").addEventListener("click", e => { if (e.target.closest("input")) e.preventDefault(); });
+$("#dupbtn").onclick = () => {
+  if (!val("input_id")) return toast(t("Scegli un PDF"));
+  const pages = $("#duppages").value.trim() || $("#range").value.trim();
+  if (!pages) return toast(t("Seleziona o scrivi le pagine"));
+  push({ op: "duplicate", pages, count: Math.max(1, Number($("#dupcount").value) || 1), collate: document.querySelector("[name=dupmode]:checked").value === "collate" });
+  imp.selected.clear(); $("#range").value = ""; $("#duppages").value = ""; changed();
+};
+// rifila e sposta: vale solo per le pagine scelte; Applica aggiunge l'operazione e azzera i campi
+const TRIM = ["trim_left", "trim_right", "trim_top", "trim_bottom", "shift_x", "shift_y"];
+$("#trimapply").onclick = () => {
+  if (!val("input_id")) return toast(t("Scegli un PDF"));
+  const o = { op: "trim", pages: $("#trimpages").value.trim() };
+  for (const n of TRIM) o[n] = num(n);
+  if (TRIM.every(n => !o[n])) return toast(t("Scrivi almeno un valore"));
+  push(o);
+  for (const n of TRIM) form.elements[n].value = "0";
+  changed();
+};
 $("#rotscope").onchange = () => { $("#rotpages").hidden = $("#rotscope").value !== "pages"; };
 function push(o) { imp.redo = []; imp.ops.push(o); }
 function undo() { if (imp.ops.length) imp.redo.push(imp.ops.pop()); imp.selected.clear(); changed(); }
@@ -677,3 +715,17 @@ form.querySelectorAll("[data-align]").forEach(b => b.onclick = () => {
   form.elements.stamp_align.dispatchEvent(new Event("change", { bubbles: true }));
 });
 form.elements.marks.addEventListener("change", modeFields);
+
+// barre laterali comprimibili (la scelta resta per la prossima apertura)
+const iview = $("#iview");
+function setBar(cls, btn, hiddenLabel, shownLabel, hide) {
+  iview.classList.toggle(cls, hide);
+  $(btn).textContent = hide ? hiddenLabel : shownLabel;
+  try { localStorage.setItem("impose-" + cls, hide ? "1" : ""); } catch { /* facoltativo */ }
+}
+$("#togsettings").onclick = () => setBar("hide-settings", "#togsettings", "▶", "◀", !iview.classList.contains("hide-settings"));
+$("#togpages").onclick = () => setBar("hide-pages", "#togpages", "◀", "▶", !iview.classList.contains("hide-pages"));
+try {
+  if (localStorage.getItem("impose-hide-settings")) setBar("hide-settings", "#togsettings", "▶", "◀", true);
+  if (localStorage.getItem("impose-hide-pages")) setBar("hide-pages", "#togpages", "◀", "▶", true);
+} catch { /* facoltativo */ }

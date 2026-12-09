@@ -60,11 +60,21 @@ with sync_playwright() as p:
     page.set_input_files("#up-impdf", str(out / "biglietto.pdf"))
     expect(page.locator("#pdfname")).to_contain_text("biglietto.pdf")
     expect(page.locator("#thumbs figure")).to_have_count(1)
-    page.fill("#count", "3")
-    page.click("[data-op=duplicate]")  # senza selezione: avviso
-    page.fill("#range", "1")
-    page.click("[data-op=duplicate]")
+    page.click("#dupbox summary")
+    page.fill("#dupcount", "3")
+    page.click("#dupbtn")  # senza pagine: avviso
+    page.fill("#duppages", "1")
+    page.click("#dupbtn")
     expect(page.locator("#thumbs figure")).to_have_count(4, timeout=20_000)
+    # rifila e sposta solo sulla pagina 2; bianco e nero sulla 3; barre comprimibili
+    page.click("#ileft details:has(#trimapply) summary")
+    page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
+    expect(page.locator("#ops li").last).to_contain_text("Rifila e sposta")
+    assert page.input_value("#ileft [name=trim_top]") == "0"
+    page.fill("#range", "3"); page.click("[data-op=gray]")
+    expect(page.locator("#ops li").last).to_contain_text("Bianco e nero")
+    page.click("#togsettings"); expect(page.locator("#iright")).to_be_hidden()
+    page.click("#togsettings"); expect(page.locator("#iright")).to_be_visible()
     page.locator("#thumbs figure").nth(1).click()
     page.click("[data-op=delete]")
     expect(page.locator("#thumbs figure")).to_have_count(3, timeout=20_000)

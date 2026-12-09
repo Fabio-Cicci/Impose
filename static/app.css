@@ -102,7 +102,7 @@ details[open] summary { margin-bottom: 9px }
 .job { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; white-space: pre-line; word-break: break-word; background: var(--panel2) }
 
 /* impose: sinistra impostazioni, centro anteprima, destra pagine */
-#iview { grid-column: 1 / -1; display: grid; grid-template-columns: 320px 1fr 300px; grid-template-areas: "settings main pages"; min-height: 0 }
+#iview { --lw: 320px; --rw: 300px; position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: var(--lw) 1fr var(--rw); grid-template-areas: "settings main pages"; min-height: 0 }
 #iright { grid-area: settings }
 #imain { grid-area: main; text-align: center }
 #ileft { grid-area: pages }
@@ -321,3 +321,15 @@ summary:has(.flag) { display: flex; align-items: center; gap: 6px }
 #gapfields { position: absolute; inset: 0; pointer-events: none }
 .gapfield { position: absolute; width: 52px; padding: 2px 4px; font-size: 11px; line-height: 1.2; text-align: center; transform: translate(-50%, -50%); pointer-events: auto; background: var(--panel); border-color: var(--warn) }
 input.overridden { color: var(--faint) }
+
+/* barre comprimibili */
+#iview.hide-settings { --lw: 0px } #iview.hide-pages { --rw: 0px }
+#iview.hide-settings #iright, #iview.hide-pages #ileft { display: none }
+.edgebtn { position: absolute; top: 10px; z-index: 6; width: 22px; height: 40px; padding: 0; line-height: 1; font-size: 11px; background: var(--panel); border-color: var(--line2); color: var(--mute) }
+#togsettings { left: var(--lw); border-radius: 0 8px 8px 0 }
+#togpages { right: var(--rw); border-radius: 8px 0 0 8px }
+@media (max-width: 1100px) { .edgebtn { display: none } }
+.sumfield { float: right; font-weight: 400; color: var(--mute); font-size: 12px }
+.sumfield input { width: 52px; padding: 2px 4px; margin-right: 4px }
+#ileft label.flag { display: flex; align-items: center; gap: 6px; justify-content: flex-start }
+#ileft label.flag input[type=radio] { width: auto; margin: 0; flex: none }

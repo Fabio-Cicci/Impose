@@ -157,7 +157,7 @@ def undo_booklet(src: Path, dst: Path, kind: str, signature: int = 0, margin: fl
 
 # ---- dividi pagine ---------------------------------------------------------------------------
 
-def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float = 0.0) -> int:
+def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float = 0.0, pages: str = "") -> int:
     """Divide ogni pagina in due: «vertical» = taglio verticale (sinistra, destra), «horizontal» = taglio orizzontale
     (sopra, sotto). Restituisce il numero di pagine create."""
     if direction not in ("vertical", "horizontal"):
@@ -167,7 +167,12 @@ def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float
             raise RenderError("Troppe pagine")
         m = margin * MM
         count = 0
-        for p in pdf.pages:
+        chosen = set(parse_pages(pages, len(pdf.pages)))
+        for n, p in enumerate(pdf.pages):
+            if n not in chosen:  # pagina non scelta: resta com'è
+                out.pages.append(p)
+                count += 1
+                continue
             x1, y1, x2, y2 = (float(v) for v in p.cropbox)
             if x2 - x1 <= 2 * m or y2 - y1 <= 2 * m:
                 raise RenderError("Il margine elimina l'intera pagina")
@@ -193,6 +198,47 @@ def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float
                 count += 1
         out.save(dst)
     return count
+
+
+def join_pages(src: Path, dst: Path, direction: str = "h", pages: str = "") -> int:
+    """Unisce le pagine scelte due a due: «h» affiancate, «v» una sopra l'altra. Le altre restano com'erano.
+    La pagina unita prende il posto della prima della coppia; un'eventuale ultima pagina dispari resta singola."""
+    if direction not in ("h", "v"):
+        raise RenderError("Direzione non valida")
+    with Pdf.open(src) as pdf, Pdf.new() as out:
+        total = len(pdf.pages)
+        if total > 10_000:
+            raise RenderError("Troppe pagine")
+        chosen = sorted(set(parse_pages(pages, total)))
+        partner = dict(zip(chosen[0::2], chosen[1::2]))  # prima -> seconda
+        skip = set(partner.values())
+        made = 0
+
+        def form_of(p):
+            f = p.as_form_xobject()
+            if "/Matrix" in f:
+                del f["/Matrix"]
+            return out.copy_foreign(pdf.make_indirect(f)), [float(v) for v in p.cropbox]
+
+        for n, p in enumerate(pdf.pages):
+            if n in skip:
+                continue
+            if n not in partner:
+                out.pages.append(p)
+                continue
+            (fa, a), (fb, b) = form_of(p), form_of(pdf.pages[partner[n]])
+            wa, ha, wb, hb = a[2] - a[0], a[3] - a[1], b[2] - b[0], b[3] - b[1]
+            w, h = (wa + wb, max(ha, hb)) if direction == "h" else (max(wa, wb), ha + hb)
+            # prima pagina a sinistra / in alto
+            ax, ay = (0, h - ha) if direction == "h" else (0, hb)
+            bx, by = (wa, h - hb) if direction == "h" else (0, 0)
+            page = out.add_blank_page(page_size=(w, h))
+            page.obj.Resources = Dictionary(XObject=Dictionary({"/A": fa, "/B": fb}))
+            page.obj.Contents = out.make_stream(
+                f"q 1 0 0 1 {ax - a[0]:.4f} {ay - a[1]:.4f} cm /A Do Q q 1 0 0 1 {bx - b[0]:.4f} {by - b[1]:.4f} cm /B Do Q".encode())
+            made += 1
+        out.save(dst)
+    return made
 
 
 # ---- divisione ----------------------------------------------------------------------------------

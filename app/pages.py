@@ -2,7 +2,7 @@
 (rifilo, abbondanze, ridimensionamento, mascherature, testi, sovrapposizioni)."""
 import io
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from pikepdf import Array, Dictionary, Name, Pdf
@@ -16,7 +16,7 @@ MAX_PAGES = 20_000
 
 
 class Op(BaseModel):
-    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle", "interleave"]
+    op: Literal["delete", "keep", "reverse", "rotate", "insert_blank", "insert", "duplicate", "move", "shuffle", "interleave", "trim", "gray"]
     pages: str = Field("", max_length=4000)  # "1-3,5,ultima", "pari", "dispari"; vuoto = tutte
     at: int = Field(1, ge=1)  # inserisce prima di questa posizione
     count: int = Field(1, ge=1, le=1000)
@@ -24,6 +24,13 @@ class Op(BaseModel):
     input_id: str = ""
     rule: str = Field("", max_length=2000)  # shuffle: "4 1 2 3", 0 = bianca
     reverse: bool = False  # interleave: i retri arrivano in ordine inverso (pila girata sullo scanner)
+    collate: bool = True  # duplicate: True = 111 222 333 (copie accanto alla pagina), False = 123 123 123
+    trim_left: float = Field(0, ge=-200, le=500)  # trim: rifilo e spostamento delle sole pagine scelte (mm)
+    trim_right: float = Field(0, ge=-200, le=500)
+    trim_top: float = Field(0, ge=-200, le=500)
+    trim_bottom: float = Field(0, ge=-200, le=500)
+    shift_x: float = Field(0, ge=-500, le=500)
+    shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso il basso (misurato dall'alto)
 
 
 class Stamp(BaseModel):
@@ -66,7 +73,7 @@ class Content(BaseModel):
     trim_top: float = Field(0, ge=-200, le=500)
     trim_bottom: float = Field(0, ge=-200, le=500)
     shift_x: float = Field(0, ge=-500, le=500)
-    shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso l'alto
+    shift_y: float = Field(0, ge=-500, le=500)  # positivo = verso il basso (misurato dall'alto)
     resize_w: float = Field(0, ge=0, le=2000)  # 0 = formato originale
     resize_h: float = Field(0, ge=0, le=2000)
     resize_mode: Literal["none", "percent", "fit", "fill"] = "none"  # non scalare, percentuale, adatta al formato, riempi
@@ -87,6 +94,8 @@ class Ref:
     doc: str  # "" = documento principale, altrimenti id del file inserito
     index: int
     rotate: int = 0
+    adj: tuple = (0, 0, 0, 0, 0, 0)  # rifilo sx dx alto basso e spostamento x y (mm) di questa pagina
+    gray: bool = False  # pagina in bianco e nero
 
 
 def parse_pages(spec: str, n: int) -> list[int]:
@@ -173,11 +182,25 @@ def sequence(ops: list[Op], count) -> list[Ref | None]:
             elif o.op == "rotate":
                 for i in chosen:
                     if seq[i]:
-                        seq[i] = Ref(seq[i].doc, seq[i].index, (seq[i].rotate + o.angle) % 360)
+                        seq[i] = replace(seq[i], rotate=(seq[i].rotate + o.angle) % 360)
+            elif o.op == "trim":
+                vals = (o.trim_left, o.trim_right, o.trim_top, o.trim_bottom, o.shift_x, o.shift_y)
+                for i in chosen:
+                    if seq[i]:
+                        seq[i] = replace(seq[i], adj=tuple(a + b for a, b in zip(seq[i].adj, vals)))
+            elif o.op == "gray":
+                for i in chosen:
+                    if seq[i]:
+                        seq[i] = replace(seq[i], gray=True)
             elif o.op == "duplicate":
                 if n + len(chosen) * o.count > MAX_PAGES:
                     raise RenderError("Troppe pagine")
-                seq = [q for i, p in enumerate(seq) for q in [p] * (1 + o.count * (i in chosen))]
+                if o.collate:
+                    seq = [q for i, p in enumerate(seq) for q in [p] * (1 + o.count * (i in chosen))]
+                else:  # 123 123 123: le copie dell'intera selezione seguono l'ultima pagina scelta
+                    block = [seq[i] for i in sorted(chosen)] * o.count
+                    last = max(chosen) + 1 if chosen else 0
+                    seq = seq[:last] + block + seq[last:]
             elif o.op == "move":
                 moved = [seq[i] for i in sel]
                 at = min(o.at - 1, n)
@@ -274,6 +297,12 @@ class Builder:
             return 0
         return (self.source(ref.doc, ref.index)[3] + ref.rotate) % 360
 
+    def _adj(self, ref: Ref):
+        """Rifilo e spostamento (mm) della pagina: valori generali più quelli applicati solo a lei."""
+        o, a = self.o, ref.adj
+        return (o.trim_left + a[0], o.trim_right + a[1], o.trim_top + a[2], o.trim_bottom + a[3],
+                o.shift_x + a[4], o.shift_y + a[5])
+
     def geometry(self, i: int):
         """Formato finale (pt) della pagina logica i."""
         o, ref = self.o, self.seq[i]
@@ -289,8 +318,9 @@ class Builder:
                     self.blank_size = self.geometry(j)
             return self.blank_size
         _, _, w, h, _ = self._oriented(ref)
-        w -= (o.trim_left + o.trim_right) * MM
-        h -= (o.trim_top + o.trim_bottom) * MM
+        tl, tr, tt, tb = self._adj(ref)[:4]
+        w -= (tl + tr) * MM
+        h -= (tt + tb) * MM
         if w <= 1 or h <= 1:
             raise RenderError("Il rifilo elimina l'intera pagina")
         return w, h
@@ -337,15 +367,16 @@ class Builder:
         sides = (req,) * 4
         if ref:
             form, m, ow, oh, media = self._oriented(ref)
-            tl, tr, tt, tb = (v * MM for v in (o.trim_left, o.trim_right, o.trim_top, o.trim_bottom))
+            adj = self._adj(ref)
+            tl, tr, tt, tb = (v * MM for v in adj[:4])
             cw, ch = ow - tl - tr, oh - tt - tb  # formato dopo il rifilo
             k = 1
             if o.resize_mode == "percent":
                 k = o.resize_pct / 100
             elif o.resize_mode in ("fit", "fill") and o.resize_w and o.resize_h:
                 k = (max if o.resize_mode == "fill" else min)(w / cw, h / ch)
-            dx = ((w - cw * k) / 2 if o.resize_center else 0) + o.shift_x * MM
-            dy = ((h - ch * k) / 2 if o.resize_center else h - ch * k) + o.shift_y * MM
+            dx = ((w - cw * k) / 2 if o.resize_center else 0) + adj[4] * MM
+            dy = ((h - ch * k) / 2 if o.resize_center else h - ch * k) - adj[5] * MM  # Y misurato dall'alto
             ex, ey = dx - tl * k, dy - tb * k
             have = (-(media[0] * k + ex), -(media[1] * k + ey), media[2] * k + ex - w, media[3] * k + ey - h)
             xo["/S"] = form
@@ -367,6 +398,8 @@ class Builder:
                 sides = tuple(max(0.0, min(req, v)) for v in have)
                 short = any(v < req - 0.1 for v in have)
                 ops.append(draw)
+        if ref and ref.gray:  # bianco e nero: la saturazione del gruppo di pagina viene azzerata (testi e vettori restano tali)
+            ops.append(f"q /GSgray gs 1 g {-req:.4f} {-req:.4f} {w + 2 * req:.4f} {h + 2 * req:.4f} re f Q")
         for mask in o.masks:
             if i in self.targets[id(mask)]:
                 ops.append(f"q 0 0 0 0 k {mask.x * MM:.4f} {h - (mask.y + mask.h) * MM:.4f} "
@@ -386,5 +419,8 @@ class Builder:
         left, bottom, right, top = sides
         stream.BBox = Array([-left, -bottom, w + right, h + top])
         stream.Resources = Dictionary(XObject=Dictionary({k: v for k, v in xo.items()}))
+        if ref and ref.gray:
+            stream.Resources.ExtGState = Dictionary(GSgray=Dictionary(Type=Name.ExtGState, BM=Name.Saturation))
+            stream.Group = Dictionary(S=Name.Transparency, I=True, K=False)
         self.cache[i] = Cell(stream, w, h, sides, short)
         return self.cache[i]

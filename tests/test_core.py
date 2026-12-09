@@ -159,6 +159,49 @@ def test_rotate_single_slot_in_step_repeat(tmp_path):
     assert [s["rot"] for s in g["slots"]] == [0, 180] and g["side"] == 0
 
 
+def test_trim_gray_and_collate_ops(tmp_path):
+    from app.pages import Op, sequence
+    # rifila e sposta solo sulle pagine scelte
+    seq = sequence([Op(op="trim", pages="2", trim_top=5, shift_y=3)], lambda d: 3)
+    assert [r.adj for r in seq] == [(0,) * 6, (0, 0, 5, 0, 0, 3), (0,) * 6]
+    assert [r.gray for r in sequence([Op(op="gray", pages="1,3")], lambda d: 3)] == [True, False, True]
+    # duplica: fascicolato 1 1 2 2 3 3, non fascicolato 1 2 3 1 2 3
+    coll = sequence([Op(op="duplicate", pages="1-3", count=1)], lambda d: 3)
+    assert [r.index for r in coll] == [0, 0, 1, 1, 2, 2]
+    plain = sequence([Op(op="duplicate", pages="1-3", count=2, collate=False)], lambda d: 3)
+    assert [r.index for r in plain] == [0, 1, 2, 0, 1, 2, 0, 1, 2]
+
+
+def test_gray_and_top_based_shift_render(tmp_path):
+    import pypdfium2 as pdfium
+    src = tmp_path / "band.pdf"
+    c = canvas.Canvas(str(src), pagesize=(100 * MM, 100 * MM))
+    c.setFillColorRGB(1, 0, 0); c.rect(0, 90 * MM, 100 * MM, 10 * MM, fill=1, stroke=0)  # rosso in alto
+    c.save()
+
+    def px(**kw):
+        impose(src, tmp_path / "o.pdf", Impose(mode="none", marks=False, **kw))
+        im = pdfium.PdfDocument(str(tmp_path / "o.pdf"))[0].render(scale=1).to_pil().convert("RGB")
+        return im
+    g = px(ops=[{"op": "gray", "pages": "1"}]).getpixel((140, 2))
+    assert g[0] == g[1] == g[2] and g[0] < 255  # grigio, non rosso
+    im = px(ops=[{"op": "trim", "pages": "1", "shift_y": 10}])  # + = verso il basso
+    assert im.getpixel((140, 2)) == (255, 255, 255) and im.getpixel((140, 40))[1] < 50
+
+
+def test_halve_and_join_selected_pages(tmp_path):
+    from app import pagetools
+    src = make_pdf(tmp_path / "t.pdf", 4)
+    assert pagetools.halve_pages(src, tmp_path / "h.pdf", "vertical", 0, "2") == 5
+    assert pagetools.join_pages(src, tmp_path / "j.pdf", "h", "2-3") == 1
+    with Pdf.open(tmp_path / "j.pdf") as p:
+        assert len(p.pages) == 3  # 1, (2+3), 4
+        a, b = (float(v) for v in p.pages[1].mediabox[2:])
+    with Pdf.open(src) as o:
+        w0 = float(o.pages[0].mediabox[2])
+    assert abs(a - 2 * w0) < 0.01
+
+
 def test_rotation_trim_resize_stamp(tmp_path):
     make_pdf(tmp_path / "t.pdf", 3)
     impose(tmp_path / "t.pdf", tmp_path / "r.pdf",
