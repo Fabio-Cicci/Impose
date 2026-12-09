@@ -1,5 +1,5 @@
 // Vista "Impose e pagine": miniature a sinistra, foglio al centro, impostazioni a destra.
-const imp = { ops: [], redo: [], selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0,
+const imp = { ops: [], redo: [], log: [], base: null, lastPdf: null, selected: new Set(), start: 1, total: 0, side: 1, sides: 1, info: null, token: 0, thumbToken: 0,
   gapsX: null, gapsY: null, gapBase: "0", slotRot: {} }; // interspazi modificati dal foglio; rotazioni di un solo riquadro
 const form = $("#impose");
 const val = name => form.elements[name].value;
@@ -257,7 +257,7 @@ $("#creepok").onclick = () => { form.elements.creep.value = fromMm(creepCalc());
 
 // nuovo lavoro: tutti i valori tornano a quelli di fabbrica (e all'abbondanza predefinita delle preferenze)
 function resetImpose() {
-  Object.assign(imp, { ops: [], redo: [], start: 1, total: 0, side: 1, sides: 1, info: null });
+  Object.assign(imp, { ops: [], redo: [], log: [], base: null, start: 1, total: 0, side: 1, sides: 1, info: null });
   imp.selected.clear();
   const pdf = form.elements.input_id.value;
   form.reset();
@@ -275,7 +275,53 @@ function resetImpose() {
 }
 
 let timer;
-function changed() { clearTimeout(timer); timer = setTimeout(update, 400); }
+function changed(name) { if (name !== true) trackSettings(name); clearTimeout(timer); timer = setTimeout(update, 400); }
+// ---- cronologia delle impostazioni: ogni modifica ai campi (e ai ritocchi sul foglio) è una voce annullabile
+const snap = () => {
+  const o = {};
+  for (const e of form.elements) if (e.name && e.name !== "input_id" && !/^(trim|shift)_/.test(e.name)) o[e.name] = e.type === "checkbox" ? e.checked : e.value;
+  o._gapsX = JSON.stringify(imp.gapsX); o._gapsY = JSON.stringify(imp.gapsY); o._slotRot = JSON.stringify(imp.slotRot);
+  return o;
+};
+const fieldLabel = n => {
+  const el = form.elements[n];
+  if (!el || !el.closest) return n.startsWith("_gaps") ? t("Interspazio") + " (" + t("foglio") + ")" : n === "_slotRot" ? t("Rotazione riquadro") : n;
+  const lab = el.closest("label") || el.closest("summary")?.querySelector("label");
+  const txt = lab ? [...lab.childNodes].filter(x => x.nodeType === 3).map(x => x.textContent).join("").trim() : "";
+  return txt || el.getAttribute("aria-label") || el.title || n;
+};
+const shown = (n, v) => {
+  const el = form.elements[n];
+  if (typeof v === "boolean") return v ? t("sì") : t("no");
+  if (el?.options) return [...el.options].find(o => o.value === v)?.textContent || v;
+  if (n.startsWith("_")) return v === "null" || v === "{}" ? t("predefinito") : t("modificato");
+  return v === "" ? "—" : v;
+};
+const diffKeys = (a, b) => Object.keys(b).filter(k => a[k] !== b[k]);
+function trackSettings(name) {
+  const now = snap(), pdf = val("input_id");
+  if (!imp.base || imp.lastPdf !== pdf) { Object.assign(imp, { base: now, lastPdf: pdf, log: [], redo: [] }); return null; }
+  const keys = diffKeys(imp.base, now);
+  if (!keys.length) return null;
+  const k = keys.includes(name) ? name : keys[0];
+  const text = `${fieldLabel(k)}: ${shown(k, imp.base[k])} → ${shown(k, now[k])}${keys.length > 1 ? ` (+${keys.length - 1})` : ""}`;
+  const entry = { set: { from: imp.base, to: now, text } };
+  imp.log.push(entry);
+  imp.redo = [];
+  imp.base = now;
+  return entry;
+}
+function restoreSnap(sn, only) {
+  for (const k of only || Object.keys(sn)) {
+    if (k === "_gapsX") imp.gapsX = JSON.parse(sn[k]);
+    else if (k === "_gapsY") imp.gapsY = JSON.parse(sn[k]);
+    else if (k === "_slotRot") imp.slotRot = JSON.parse(sn[k]);
+    else { const e = form.elements[k]; if (e) e.type === "checkbox" ? (e.checked = sn[k]) : (e.value = sn[k]); }
+  }
+  form.elements.gap.classList.toggle("overridden", gapsSet());
+  syncPreset();
+  imp.base = snap();
+}
 const gapsSet = () => !!(imp.gapsX || imp.gapsY);
 function clearGaps() { imp.gapsX = imp.gapsY = null; imp.slotRot = {}; form.elements.gap.classList.remove("overridden"); }
 async function onFormChange(e) {
@@ -289,8 +335,10 @@ async function onFormChange(e) {
   if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
+  const entry = trackSettings(name); // subito: syncScale è asincrona e potrebbe mescolare due modifiche
   if (SCALE_DEPS.includes(name)) await syncScale();
-  changed();
+  if (entry) entry.set.to = imp.base = snap();
+  changed(true);
 }
 // scala: in percentuale larghezza e altezza seguono la percentuale; «adatta» e «riempi» usano lo spazio di ogni pagina sul foglio
 const SCALE_DEPS = ["resize_mode", "resize_pct", "mode", "cols", "rows", "gap", "sheet_w", "sheet_h", "preset", "orient", "bleed", "marks", "mark_length", "mark_offset"];
@@ -438,23 +486,40 @@ function describe(o) {
   return `${t(NAMES[o.op])} ${d}`;
 }
 // cronologia: ogni attività si rimuove (×); un clic su una voce riporta il lavoro a quel punto (le successive restano ripristinabili)
+function syncLog() {
+  imp.log = (imp.log || []).filter(e => !e.op || imp.ops.includes(e.op));
+  for (const o of imp.ops) if (!imp.log.some(e => e.op === o)) imp.log.push({ op: o });
+}
+function undoEntry(e) {
+  if (e.op) { const k = imp.ops.indexOf(e.op); if (k >= 0) imp.ops.splice(k, 1); } else restoreSnap(e.set.from);
+}
 function listOps() {
-  const done = imp.ops.map((o, i) => {
+  syncLog();
+  const done = imp.log.map((e, i) => {
     const del = h("button", { type: "button", title: t("Rimuovi"), className: "icon" }, "×");
-    del.onclick = e => { e.stopPropagation(); imp.ops.splice(i, 1); imp.selected.clear(); changed(); };
-    const li = h("li", { title: t("Torna a questo punto") }, h("span", {}, describe(o)), del);
-    li.onclick = () => { imp.redo.push(...imp.ops.splice(i + 1).reverse()); imp.selected.clear(); changed(); };
+    del.onclick = ev => {
+      ev.stopPropagation();
+      if (e.op) { const k = imp.ops.indexOf(e.op); if (k >= 0) imp.ops.splice(k, 1); }
+      else { const cur = snap(), keys = diffKeys(e.set.from, e.set.to).filter(k => cur[k] === e.set.to[k]); restoreSnap(e.set.from, keys); }
+      imp.log.splice(i, 1); imp.selected.clear(); changed();
+    };
+    const li = h("li", { title: t("Torna a questo punto"), className: e.set ? "set" : "" }, h("span", {}, e.op ? describe(e.op) : e.set.text), del);
+    li.onclick = () => { while (imp.log.length > i + 1) { const x = imp.log.pop(); undoEntry(x); imp.redo.push(x); } imp.selected.clear(); changed(); };
     return li;
   });
-  const future = [...imp.redo].reverse().map((o, k) => {
-    const li = h("li", { className: "future", title: t("Ripristina fino a qui") }, h("span", {}, describe(o)));
-    li.onclick = () => { for (let n = 0; n <= k; n++) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); };
+  const future = [...imp.redo].reverse().map((e, k) => {
+    const li = h("li", { className: "future", title: t("Ripristina fino a qui") }, h("span", {}, e.op ? describe(e.op) : e.set.text));
+    li.onclick = () => { for (let n = 0; n <= k; n++) redoEntry(imp.redo.pop()); imp.selected.clear(); changed(); };
     return li;
   });
   $("#ops").replaceChildren(...done, ...future);
   $("#nohist").hidden = done.length + future.length > 0;
-  $("#opcount").textContent = imp.ops.length ? `(${imp.ops.length})` : "";
-  $("#undo").disabled = !imp.ops.length; $("#redo").disabled = !imp.redo.length; $("#clearops").disabled = !imp.ops.length;
+  $("#opcount").textContent = imp.log.length ? `(${imp.log.length})` : "";
+  $("#undo").disabled = !imp.log.length; $("#redo").disabled = !imp.redo.length; $("#clearops").disabled = !imp.log.length;
+}
+function redoEntry(e) {
+  if (e.op) imp.ops.push(e.op); else restoreSnap(e.set.to);
+  imp.log.push(e);
 }
 for (const b of document.querySelectorAll("[data-op]")) {
   b.onclick = async () => {
@@ -507,12 +572,12 @@ $("#trimapply").onclick = () => {
   changed();
 };
 $("#rotscope").onchange = () => { $("#rotpages").hidden = $("#rotscope").value !== "pages"; };
-function push(o) { imp.redo = []; imp.ops.push(o); }
-function undo() { if (imp.ops.length) imp.redo.push(imp.ops.pop()); imp.selected.clear(); changed(); }
-function redo() { if (imp.redo.length) imp.ops.push(imp.redo.pop()); imp.selected.clear(); changed(); }
+function push(o) { imp.redo = []; imp.ops.push(o); imp.log.push({ op: o }); }
+function undo() { syncLog(); const e = imp.log.pop(); if (e) { undoEntry(e); imp.redo.push(e); } imp.selected.clear(); changed(); }
+function redo() { if (imp.redo.length) redoEntry(imp.redo.pop()); imp.selected.clear(); changed(); }
 $("#undo").onclick = undo;
 $("#redo").onclick = redo;
-$("#clearops").onclick = async () => { if (await askYes(t("Cancellare tutte le attività registrate?"))) { imp.ops = []; imp.redo = []; imp.selected.clear(); changed(); } };
+$("#clearops").onclick = async () => { if (await askYes(t("Cancellare tutte le attività registrate?"))) { imp.ops = []; imp.redo = []; imp.log = []; imp.selected.clear(); changed(); } };
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
 // Anteprima accesa: immagine del foglio. Spenta: solo ingombro e numero di ogni pagina, disegnati sul foglio

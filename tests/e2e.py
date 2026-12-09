@@ -91,6 +91,12 @@ with sync_playwright() as p:
     expect(page.locator("#sheetinfo")).to_contain_text("3 pagine", timeout=20_000)
     page.wait_for_timeout(1500)
     page.screenshot(path=str(out / "impose.png"))
+    # cronologia: le impostazioni sono voci annullabili
+    expect(page.locator("#ops li.set").filter(has_text="Origine")).to_have_count(1)
+    page.locator("#ops li.set").filter(has_text="Origine").locator("button").click()  # × ripristina il valore precedente
+    page.wait_for_timeout(800)
+    assert page.input_value("#impose [name=bleed_mode]") != "mirror"
+    page.click("#undo"); page.click("#redo")  # undo/redo restano coerenti
     # quota: altri 4 lavori completano le 50.000 pagine, il successivo è rifiutato
     asset = page.evaluate("""async () => (await (await fetch('/api/assets')).json()).find(a => a.name === 'base.pdf').id""")
     codes = page.evaluate("""async id => (await fetch('/api/jobs', {method: 'POST', headers: {'X-Requested-With': 'vdp'},
