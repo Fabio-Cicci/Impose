@@ -333,3 +333,15 @@ input.overridden { color: var(--faint) }
 .sumfield input { width: 52px; padding: 2px 4px; margin-right: 4px }
 #ileft label.flag { display: flex; align-items: center; gap: 6px; justify-content: flex-start }
 #ileft label.flag input[type=radio] { width: auto; margin: 0; flex: none }
+
+/* righelli */
+#sheetbox.rulers { margin: 22px auto 0 }
+.ruler { position: absolute; background: var(--panel); color: var(--mute); font: 10px/1 system-ui, sans-serif; pointer-events: none; overflow: hidden; border: 1px solid var(--line2) }
+#rulerx { left: 0; right: 0; top: -19px; height: 17px }
+#rulery { top: 0; bottom: 0; left: -19px; width: 17px }
+.ruler .tk { position: absolute; background: var(--faint) }
+#rulerx .tk { bottom: 0; width: 1px; height: 4px } #rulerx .tk.major { height: 9px }
+#rulery .tk { right: 0; height: 1px; width: 4px } #rulery .tk.major { width: 9px }
+.ruler .tl { position: absolute; white-space: nowrap }
+#rulerx .tl { top: 2px; transform: translateX(3px) }
+#rulery .tl { left: 1px; transform: translateY(3px) rotate(-90deg); transform-origin: left top; top: auto; margin-top: 0 }

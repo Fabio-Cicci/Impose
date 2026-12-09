@@ -469,6 +469,7 @@ function fitSheet() {
   const [sw, sh] = g.sheet, pane = $("#imain");
   const base = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 170) * sw / sh));
   $("#sheet").style.width = Math.round(base * zoom.z) + "px";
+  drawRulers();
 }
 function setZoom(pct) {
   zoom.z = Math.min(8, Math.max(0.1, pct / 100));
@@ -494,7 +495,7 @@ const svgEl = (tag, a, parent) => {
 function drawOverlay() {
   const svg = $("#overlay"), g = imp.info?.geo;
   const mon = $("#ibleedmap").classList.contains("on"), preview = $("#ipreview").classList.contains("on");
-  svg.replaceChildren(); $("#slottip").hidden = true; $("#gapfields").replaceChildren();
+  svg.replaceChildren(); $("#slottip").hidden = true; $("#gapfields").replaceChildren(); drawRulers();
   svg.style.display = g ? "" : "none";
   if (!g) return;
   const [sw, sh] = g.sheet;
@@ -609,6 +610,42 @@ function slotTip(e, s, g) {
   tip.style.left = Math.min(e.clientX - box.left + 14, box.width - 230) + "px";
   tip.style.top = e.clientY - box.top + 14 + "px";
 }
+// righelli: zero in alto a sinistra del foglio, nell'unità scelta nelle preferenze
+const rulers = { on: false };
+try { rulers.on = !!localStorage.getItem("impose-rulers"); } catch { /* facoltativo */ }
+function drawRulers() {
+  const rx = $("#rulerx"), ry = $("#rulery"), g = imp.info?.geo;
+  $("#irulers").classList.toggle("on", rulers.on); $("#irulers").setAttribute("aria-pressed", rulers.on);
+  $("#sheetbox").classList.toggle("rulers", rulers.on);
+  rx.hidden = ry.hidden = !(rulers.on && g);
+  if (rx.hidden) return;
+  const [sw, sh] = g.sheet, box = $("#sheetbox").getBoundingClientRect();
+  const inch = prefs.units === "in", u = inch ? 25.4 : 1;
+  const draw = (el, len, px, horizontal) => {
+    const pxPer = px / len;  // pixel per mm
+    const steps = (inch ? [0.125, 0.25, 0.5, 1, 2, 5] : [1, 2, 5, 10, 20, 50, 100, 200]).map(v => v * u);
+    const major = steps.find(v => v * pxPer >= 48) ?? steps.at(-1), minor = major / (major / u >= 1 || !inch ? 5 : 4);
+    const kids = [];
+    for (let v = 0; v <= len + 1e-6; v += minor) {
+      const isMajor = Math.abs(v / major - Math.round(v / major)) < 1e-6;
+      const t = h("i", { className: isMajor ? "tk major" : "tk" });
+      t.style[horizontal ? "left" : "top"] = `${v / len * 100}%`;
+      kids.push(t);
+      if (isMajor) {
+        const l = h("span", { className: "tl" }, fromMm(v));
+        l.style[horizontal ? "left" : "top"] = `${v / len * 100}%`;
+        kids.push(l);
+      }
+    }
+    el.replaceChildren(...kids);
+  };
+  draw(rx, sw, box.width, true); draw(ry, sh, box.height, false);
+}
+$("#irulers").onclick = () => {
+  rulers.on = !rulers.on;
+  try { localStorage.setItem("impose-rulers", rulers.on ? "1" : ""); } catch { /* facoltativo */ }
+  drawRulers();
+};
 $("#ibleedmap").onclick = e => {
   const on = e.currentTarget.classList.toggle("on");
   e.currentTarget.setAttribute("aria-pressed", on);
