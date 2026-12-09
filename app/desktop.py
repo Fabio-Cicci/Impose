@@ -2,6 +2,7 @@
 import logging
 import os
 import secrets
+import re
 import shutil
 import socket
 import threading
@@ -96,6 +97,30 @@ class DeskApi:
     def __init__(self):
         self._picked: Path | None = None  # file scelto con pick_project: open_project apre solo quello
         self._last: Path | None = None    # ultimo lavoro aperto o salvato: proposto al salvataggio
+
+    def pick_pdf_path(self, default: str = "imposto.pdf") -> dict:
+        """Chiede subito dove salvare il PDF che sta per essere generato."""
+        name = re.sub(r'[\\/:*?"<>|]+', "_", str(default))[:120] or "imposto.pdf"
+        dest = _dialog("SAVE", save_filename=name, file_types=("PDF (*.pdf)",))
+        return {"path": str(dest)} if dest else {"cancelled": True}
+
+    def save_pdf_to(self, asset_id: str, dest: str) -> dict:
+        """Copia il PDF generato nel percorso scelto in precedenza."""
+        from . import db
+        try:
+            aid = str(uuid.UUID(str(asset_id)))
+        except ValueError:
+            return {"error": "Identificativo non valido"}
+        with db.tx("WORKER") as q:
+            r = q("SELECT path FROM assets WHERE id=%s AND kind='output' AND path<>''", (aid,))
+        if not r:
+            return {"error": "File non più disponibile: generalo di nuovo"}
+        try:
+            shutil.copyfile(r[0]["path"], dest)
+        except OSError as e:
+            logging.exception("salvataggio fallito")
+            return {"error": f"Salvataggio non riuscito: {e.strerror or e}"}
+        return {"saved": str(dest)}
 
     def save_pdf(self, asset_id: str) -> dict:
         """Chiede dove salvare il PDF generato e lo copia lì."""

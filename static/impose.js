@@ -106,6 +106,7 @@ const dlgField = (d, n) => d.querySelector(`[name=${n}]`);
 const needPdf = () => val("input_id") || (toast(t("Scegli un PDF")), false);
 const pageInfo = () => api("pages/info", { input_id: val("input_id") });
 
+const chip = (text, cls) => h("span", { className: `chip ${cls}` }, text);
 const mondlg = $("#mondlg");
 $("#monopen").onclick = async () => {
   if (!needPdf()) return;
@@ -113,14 +114,27 @@ $("#monopen").onclick = async () => {
   $("#monsum").textContent = r.mixed
     ? `${t("Attenzione")}: ${r.formats.length} ${t("formati diversi")} (${r.formats.slice(0, 6).map(([w, hh]) => `${d(w)}×${d(hh)}`).join(", ")}${r.formats.length > 6 ? "…" : ""}) · ${r.total} ${t("pagine")}`
     : `${t("Tutte le pagine hanno lo stesso formato")}: ${d(first.w)}×${d(first.h)} ${unit()} · ${r.total} ${t("pagine")}`;
-  const head = h("tr", {}, ...["Pag.", "Rifilo", "Pagina intera", "Abbondanza (sx · alto · dx · basso)", "Box", "Rot."].map(x => h("th", {}, t(x))));
+  const missing = new Set(r.rows.flatMap(x => x.fonts.filter(f => !f.embedded).map(f => f.name)));
+  if (missing.size) $("#monsum").append(h("br"), h("span", { className: "mon-bad" }, `${t("Font non incorporati")}: ${[...missing].slice(0, 8).join(", ")}${missing.size > 8 ? "…" : ""}`));
+  const head = h("tr", {}, ...["Pag.", "Rifilo", "Pagina intera", "Abbondanza (sx · alto · dx · basso)", "Box", "Rot.", "CMYK", "RGB", "Font", "Tinte piatte", "Profili colore"].map(x => h("th", {}, t(x))));
   const rows = r.rows.map(x => h("tr", { className: x.w !== first.w || x.h !== first.h ? "warn" : "" },
     h("td", {}, String(x.n)), h("td", {}, `${d(x.w)} × ${d(x.h)}`), h("td", {}, `${d(x.page[0])} × ${d(x.page[1])}`),
     h("td", {}, x.bleed.map(d).join(" · ")), h("td", {}, [x.trimbox && "TrimBox", x.bleedbox && "BleedBox"].filter(Boolean).join(" ") || "—"),
-    h("td", {}, x.rotate ? `${x.rotate}°` : "—")));
+    h("td", {}, x.rotate ? `${x.rotate}°` : "—"),
+    h("td", {}, x.cmyk ? chip("CMYK", "cmyk") : "—"), h("td", {}, x.rgb ? chip("RGB", "rgb") : "—"),
+    h("td", {}, ...(x.fonts.length ? x.fonts.map(f => chip(f.embedded ? f.name : `${f.name} · ${t("non incorporato")}`, f.embedded ? "" : "bad")) : ["—"])),
+    h("td", {}, ...(x.spots.length ? x.spots.map(n => chip(n, "spot")) : ["—"])),
+    h("td", {}, ...(x.profiles.length ? x.profiles.map(n => chip(n, "")) : ["—"]))));
   $("#montable").replaceChildren(h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows)),
     ...(r.total > r.shown ? [h("p", { className: "hint" }, `${t("Mostrate le prime")} ${r.shown} ${t("pagine")}`)] : []));
   mondlg.showModal();
+};
+$("#bleedread").onclick = async () => {
+  if (!needPdf()) return;
+  const rows = (await pageInfo()).rows, b = rows[0]?.bleed || [0];
+  if (!rows.some(x => x.bleedbox || x.trimbox)) return toast(t("Nel PDF non c'è un'abbondanza definita"));
+  form.elements.bleed.value = fromMm(Math.max(...b)); form.elements.bleed_mode.value = "existing";
+  changed();
 };
 $("#monclose").onclick = () => mondlg.close();
 
@@ -256,7 +270,7 @@ function resetImpose() {
   zoom.z = 1; $("#izoom").value = 100;
   $("#sheetbox").hidden = true; $("#slottip").hidden = true;
   $("#overlay").replaceChildren();
-  for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings"]) $(g).replaceChildren();
+  for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings", "#sidegrid"]) $(g).replaceChildren();
   clearGaps(); modeFields();
 }
 
@@ -302,7 +316,36 @@ $("#ileft").addEventListener("change", e => { if (e.target.form === form) onForm
 async function update() {
   listOps(); modeFields();
   if (!val("input_id") || $("#iview").hidden) return;
-  await Promise.allSettled([thumbs(), sheet()]);
+  await Promise.allSettled([thumbs(), sheet(), sideStrip(true)]);
+}
+// striscia delle facciate imposte: 24 alla volta, clic = apre la facciata
+const strip = { start: 1, token: 0, total: 0 };
+async function sideStrip(force) {
+  const want = Math.floor((imp.side - 1) / 24) * 24 + 1;
+  if (!force && want === strip.start && $("#sidegrid").children.length) return paintStrip();
+  strip.start = want;
+  const token = ++strip.token;
+  try {
+    const r = await api("impose/sides", request({ start: want }));
+    if (token !== strip.token) return;
+    Object.assign(strip, { total: r.total, start: r.start });
+    const nav = (txt, to) => h("button", { type: "button", className: "icon", onclick: () => go(to) }, txt);
+    $("#sidegrid").replaceChildren(
+      ...(r.start > 1 ? [nav("‹", r.start - 1)] : []),
+      ...r.thumbs.map((png, k) => {
+        const n = r.start + k;
+        const f = h("figure", { title: `${t("Facciata")} ${n}` }, h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
+        f.dataset.side = n;
+        f.onclick = () => go(n);
+        return f;
+      }),
+      ...(r.start + r.thumbs.length <= r.total ? [nav("›", r.start + r.thumbs.length)] : []));
+    paintStrip();
+  } catch { if (token === strip.token) $("#sidegrid").replaceChildren(); }
+}
+function paintStrip() {
+  for (const f of $("#sidegrid").children) f.classList?.toggle("on", Number(f.dataset.side) === imp.side);
+  $("#sidegrid .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 const GRIDS = ["#thumbs", "#sortgrid"]; // pannello laterale e finestra "Ordina pagine"
 function tile(png, n) {
@@ -466,8 +509,8 @@ const zoom = { z: 1, timer: 0 };
 function fitSheet() {
   const g = imp.info?.geo;
   if (!g) return;
-  const [sw, sh] = g.sheet, pane = $("#imain");
-  const base = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 170) * sw / sh));
+  const [sw, sh] = g.sheet, pane = $("#stage");
+  const base = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 330) * sw / sh));
   $("#sheet").style.width = Math.round(base * zoom.z) + "px";
   drawRulers();
 }
@@ -658,7 +701,7 @@ $("#monmenu").onchange = e => {
   try { localStorage.setItem("vdp-layers", JSON.stringify(LAYERS)); } catch { /* facoltativo */ }
   if (!$("#ibleedmap").classList.contains("on")) $("#ibleedmap").click(); else drawOverlay();
 };
-const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); };
+const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); sideStrip(); };
 $("#prev").onclick = () => go(imp.side - 1);
 $("#next").onclick = () => go(imp.side + 1);
 $("#sideno").onchange = e => go(Number(e.target.value));
@@ -702,7 +745,8 @@ $("#presets").onchange = e => {
 form.onsubmit = async e => {
   e.preventDefault();
   if (!val("input_id")) return toast(t("Scegli un PDF"));
-  queued(await api("jobs", request({ kind: "impose" })));
+  const base = ($("#pdfname").textContent || "documento").replace(/\.pdf$/i, "") + "-imposto.pdf";
+  try { await generateAndSave(async () => api("jobs", request({ kind: "impose" })), base); } catch (err) { toast(err.message || err); }
 };
 listPresets(); modeFields();
 

@@ -643,3 +643,16 @@ def test_versione():
     assert len(parts) == 3 and all(p.isdigit() for p in parts)
     info = version.info()
     assert info["label"] == f"{info['version']} (build {info['build']})" and isinstance(info["build"], int)
+
+
+def test_pages_info_analysis(tmp_path):
+    from reportlab.pdfgen import canvas
+    from app.pagetools import pages_info
+    p = tmp_path / "c.pdf"
+    c = canvas.Canvas(str(p))
+    c.setFillColorCMYK(1, 0, 0, 0); c.drawString(50, 50, "x"); c.setFillColorRGB(1, 0, 0); c.rect(10, 10, 20, 20, fill=1)
+    c.showPage(); c.save()
+    r = pages_info(p)["rows"][0]
+    assert r["cmyk"] and r["rgb"] and not r["gray"]
+    assert r["fonts"] == [{"name": "Helvetica", "embedded": False}]
+    assert r["spots"] == [] and r["profiles"] == []

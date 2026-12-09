@@ -537,6 +537,32 @@ async def impose_thumbs(request):
 
 
 @private
+async def impose_sides(request):
+    """Miniature delle facciate imposte (24 alla volta)."""
+    b = await body(request)
+    _, params, resolve = impose_inputs(request.state.tenant, b)
+    start = page_number(b.get("start"))
+
+    def run():
+        job = Layout(resolve, params)
+        try:
+            total = len(job.sides)
+            first = min(start, total)
+            wanted = range(first - 1, min(first + 23, total))
+            for i in wanted:
+                job.add_side(i)
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / "s.pdf"
+                job.out.save(out)
+                pngs = rasterize_range(out, 1, len(wanted), 30)
+            return {"total": total, "start": first, "thumbs": [b64(p) for p in pngs]}
+        finally:
+            job.close()
+
+    return JSONResponse(await guarded(run))
+
+
+@private
 async def bleed(request):
     """Crea una copia del PDF con le abbondanze, da usare come base del lavoro."""
     t = request.state.tenant
@@ -651,6 +677,7 @@ app = Starlette(
         Route("/api/jobs", jobs, methods=["GET", "POST"]),
         Route("/api/impose/preview", impose_preview, methods=["POST"]),
         Route("/api/impose/thumbs", impose_thumbs, methods=["POST"]),
+        Route("/api/impose/sides", impose_sides, methods=["POST"]),
         Route("/api/bleed", bleed, methods=["POST"]),
         Mount("/static", StaticFiles(directory=STATIC)),
         *(desktop_gate.routes() if os.environ.get("DESKTOP_TOKEN") else []),

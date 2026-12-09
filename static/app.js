@@ -212,6 +212,39 @@ async function uploadPdf(f) {
 }
 function queued({ id }) { state.jobIds.push(id); toast("PDF in preparazione: poi premi Esporta PDF"); refresh(); }
 
+// Genera e salva: desktop = percorso chiesto subito, file copiato a fine lavoro; browser = download a fine lavoro
+async function generateAndSave(makeJob, baseName) {
+  const desk = window.pywebview?.api;
+  let dest = null;
+  if (desk) {
+    const r = await desk.pick_pdf_path(baseName);
+    if (!r.path) return;
+    dest = r.path;
+  }
+  const { id } = await makeJob();
+  state.jobIds.push(id);
+  const btn = document.querySelector("#impose > .primary");
+  if (btn) btn.disabled = true;
+  try {
+    for (;;) {
+      await sleep(1200);
+      await loadJobs();
+      const j = lastJobs.find(x => x.id === id);
+      if (!j) continue;
+      if (btn) btn.textContent = j.status === "running" ? `${t("Genero il PDF")} ${Math.round(100 * j.done / j.pages)}%` : t("Genero il PDF");
+      if (j.status === "failed") return toast(j.error || "Generazione non riuscita");
+      if (j.status === "done" && j.output_id) {
+        if (desk) {
+          const r = await desk.save_pdf_to(j.output_id, dest);
+          toast(r.error || "PDF salvato in " + r.saved);
+        } else savePdf(j.output_id);
+        return;
+      }
+    }
+  } finally { if (btn) { btn.disabled = false; btn.textContent = t("Genera PDF imposto"); } }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 let known = [];
 async function loadAssets() {
   known = await api("assets");

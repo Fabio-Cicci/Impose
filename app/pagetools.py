@@ -15,6 +15,106 @@ def _mm(v) -> float:
     return round(float(v) / MM, 2)
 
 
+def _walk_res(res, found, seen, depth=0):
+    """Raccoglie font, spazi colore e immagini dalle risorse di una pagina (anche nei form XObject)."""
+    if res is None or depth > 6:
+        return
+    for name, f in (res.get("/Font") or {}).items():
+        try:
+            d = f.get("/FontDescriptor")
+            if d is None and "/DescendantFonts" in f:
+                d = f.DescendantFonts[0].get("/FontDescriptor")
+            emb = d is not None and any(k in d for k in ("/FontFile", "/FontFile2", "/FontFile3"))
+            base = str(f.get("/BaseFont", name)).lstrip("/")
+            found["fonts"][base.split("+")[-1]] = emb
+        except Exception:
+            continue
+    for name, cs in (res.get("/ColorSpace") or {}).items():
+        _color_space(cs, found)
+    for name, xo in (res.get("/XObject") or {}).items():
+        try:
+            key = xo.objgen
+            if key in seen:
+                continue
+            seen.add(key)
+            if xo.get("/Subtype") == "/Image":
+                if "/ColorSpace" in xo:
+                    _color_space(xo.ColorSpace, found)
+            elif xo.get("/Subtype") == "/Form":
+                _walk_res(xo.get("/Resources"), found, seen, depth + 1)
+        except Exception:
+            continue
+    for _, g in (res.get("/Pattern") or {}).items():
+        try:
+            _walk_res(g.get("/Resources"), found, seen, depth + 1)
+        except Exception:
+            continue
+
+
+def _color_space(cs, found):
+    try:
+        if isinstance(cs, Name):
+            n = str(cs)
+            if n == "/DeviceCMYK": found["cmyk"] = True
+            elif n == "/DeviceRGB": found["rgb"] = True
+            elif n == "/DeviceGray": found["gray"] = True
+            return
+        kind = str(cs[0])
+        if kind == "/ICCBased":
+            n = int(cs[1].get("/N", 0))
+            found["cmyk" if n == 4 else "rgb" if n == 3 else "gray"] = True
+            found["profiles"].add(_profile_name(cs[1], n))
+        elif kind in ("/CalRGB",): found["rgb"] = True
+        elif kind in ("/CalGray",): found["gray"] = True
+        elif kind in ("/Separation", "/DeviceN"):
+            names = [str(cs[1]).lstrip("/")] if kind == "/Separation" else [str(x).lstrip("/") for x in cs[1]]
+            for n in names:
+                if n not in ("None",):
+                    found["spots"].add(n)
+            _color_space(cs[2], found)
+        elif kind == "/Indexed":
+            _color_space(cs[1], found)
+    except Exception:
+        pass
+
+
+def _profile_name(stream, n):
+    try:
+        data = stream.read_bytes()[:400]
+        i = data.find(b"desc")
+        if i > 0 and data[i + 4:i + 8] == b"\0\0\0\0":
+            ln = int.from_bytes(data[i + 8:i + 12], "big")
+            return data[i + 12:i + 12 + ln].split(b"\0")[0].decode("latin-1").strip() or f"ICC {n}c"
+    except Exception:
+        pass
+    return {4: "ICC CMYK", 3: "ICC RGB"}.get(n, "ICC grigio")
+
+
+_OPS = {"k": "cmyk", "K": "cmyk", "rg": "rgb", "RG": "rgb", "g": "gray", "G": "gray"}
+
+
+def _content_colors(page, found):
+    """Colori dichiarati direttamente nel contenuto (k, rg, g...) della pagina."""
+    try:
+        from pikepdf import parse_content_stream
+        for ins in parse_content_stream(page):
+            op = str(ins.operator)
+            if op in _OPS:
+                found[_OPS[op]] = True
+    except Exception:
+        pass
+
+
+def page_analysis(page) -> dict:
+    found = {"fonts": {}, "profiles": set(), "spots": set(), "cmyk": False, "rgb": False, "gray": False}
+    _content_colors(page, found)
+    _walk_res(page.obj.get("/Resources"), found, set())
+    spots = sorted(found["spots"] - {"All"})
+    return {"cmyk": found["cmyk"], "rgb": found["rgb"], "gray": found["gray"],
+            "fonts": [{"name": n, "embedded": e} for n, e in sorted(found["fonts"].items())],
+            "spots": spots, "profiles": sorted(found["profiles"])}
+
+
 def pages_info(path: Path) -> dict:
     """Per ogni pagina: formato di rifilo, pagina intera, abbondanza sui 4 lati e rotazione (mm)."""
     try:
@@ -32,6 +132,7 @@ def pages_info(path: Path) -> dict:
                     "bleed": [_mm(trim[0] - crop[0]), _mm(crop[3] - trim[3]), _mm(crop[2] - trim[2]), _mm(trim[1] - crop[1])],
                     "bleedbox": bool(bleed), "trimbox": has_trim, "media": [_mm(media[2] - media[0]), _mm(media[3] - media[1])],
                     "rotate": int(p.obj.get("/Rotate", 0)) % 360,
+                    **page_analysis(p),
                 })
                 if n >= MAX_ROWS:
                     break

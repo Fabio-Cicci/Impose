@@ -25,7 +25,7 @@ AUTO_LOGIN = os.environ.get("VDP_AUTO_LOGIN", "1") == "1"
 # accesso e recupero password restano disponibili senza licenza: altrimenti non si entra nell'app
 OPEN_WRITES = {"/api/register", "/api/login", "/api/logout",
                "/api/license/seats", "/api/license/free",  # liberare un posto serve anche con licenza scaduta
-               "/api/impose/preview", "/api/impose/thumbs",
+               "/api/impose/preview", "/api/impose/thumbs", "/api/impose/sides",
                "/api/desktop/close", "/api/desktop/prefs",
                "/api/pages/info", "/api/booklet/detect"}  # chiudere il lavoro cancella file, non ne crea  # anteprime: calcolano, non salvano
 

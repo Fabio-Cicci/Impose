@@ -50,11 +50,9 @@ with sync_playwright() as p:
     page.fill("#impose [name=rows]", "7")
     start = time.time()
     expect(page.locator("#sheetinfo")).to_contain_text("10000 pagine", timeout=60_000)
-    page.click("#impose button.primary")
-    expect(page.locator("#iright .job").first).to_contain_text("impose · 10000 pag. · pronto", timeout=400_000)
+    with page.expect_download(timeout=400_000) as d:  # a fine lavoro il PDF viene salvato da solo
+        page.click("#impose button.primary")
     print(f"Impose 10000 pagine: {time.time() - start:.0f}s")
-    with page.expect_download() as d:
-        page.locator("#iright .job [data-save]").first.click()
     d.value.save_as(out / "imposto.pdf")
     # "Cambia" sceglie un altro PDF; la scelta sopravvive all'aggiornamento dell'elenco
     page.set_input_files("#up-impdf", str(out / "biglietto.pdf"))
