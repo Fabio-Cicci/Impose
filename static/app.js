@@ -147,6 +147,12 @@ async function ensureTerms() {
   const r = await fetch("/api/desktop/terms");
   if (r.ok && !(await r.json()).accepted) await showTerms(true);
 }
+// menu sul nome dell'app: Preferenze e Condizioni d'uso
+const appMenu = (open) => { $("#appmenulist").hidden = !open; $("#appmenubtn").setAttribute("aria-expanded", String(open)); };
+$("#appmenubtn").onclick = e => { e.stopPropagation(); appMenu($("#appmenulist").hidden); };
+document.addEventListener("click", () => appMenu(false));
+document.addEventListener("keydown", e => { if (e.key === "Escape") appMenu(false); });
+$("#termsmenu").onclick = () => showTerms(false);
 $("#termsbtn").onclick = () => { $("#prefsdlg").close(); showTerms(false); }; // il dialogo modale coprirebbe le condizioni
 
 async function start() {

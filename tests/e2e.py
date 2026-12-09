@@ -66,6 +66,10 @@ with sync_playwright() as p:
     page.fill("#duppages", "1")
     page.click("#dupbtn")
     expect(page.locator("#thumbs figure")).to_have_count(4, timeout=20_000)
+    # menu sul nome dell'app -> Preferenze
+    page.click("#appmenubtn"); expect(page.locator("#appmenulist")).to_be_visible()
+    page.click("#prefsbtn"); expect(page.locator("#prefsdlg")).to_be_visible()
+    page.click("#prefsok"); expect(page.locator("#appmenulist")).to_be_hidden()
     # rifila e sposta solo sulla pagina 2; bianco e nero sulla 3; barre comprimibili
     page.click("#ileft details:has(#trimapply) summary")
     page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")

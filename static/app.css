@@ -217,7 +217,7 @@ body:not(.desk) .deskonly { display: none !important; }
 
 /* impose: barra del lavoro, riga PDF, mappa abbondanza, preferenze */
 header button:disabled { opacity: .35; pointer-events: none }
-#prefsbtn { font-size: 16px; padding: 4px 9px }
+
 nav .tog { border-color: var(--line2); color: var(--mute) }
 nav .tog.on { color: var(--accent); background: var(--panel2); border-color: var(--accent) }
 .pdfrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px }
@@ -345,3 +345,12 @@ input.overridden { color: var(--faint) }
 .ruler .tl { position: absolute; white-space: nowrap }
 #rulerx .tl { top: 2px; transform: translateX(3px) }
 #rulery .tl { left: 1px; transform: translateY(3px) rotate(-90deg); transform-origin: left top; top: auto; margin-top: 0 }
+
+/* menu sul nome dell'app */
+.appmenu { position: relative; margin-right: 6px }
+header .appmenu .logo { padding: 6px 8px; color: var(--ink); background: transparent; border-color: transparent }
+header .appmenu .logo:hover { background: var(--panel2); border-color: var(--line2) }
+.appmenu .caret { font-size: 10px; color: var(--mute) }
+#appmenulist { position: absolute; z-index: 30; left: 0; top: calc(100% + 4px); min-width: 190px; display: grid; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px #1b233033 }
+#appmenulist button { text-align: left; background: transparent; border-color: transparent; font-weight: 500 }
+#appmenulist button:hover { background: var(--panel2); border-color: var(--line2) }

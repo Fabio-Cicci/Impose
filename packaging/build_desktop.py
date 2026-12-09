@@ -70,5 +70,11 @@ if sys.platform == "darwin":
                     "-format", "UDZO", "-ov", str(out)], check=True)
     shutil.rmtree(stage, ignore_errors=True)
 else:
-    out = Path(shutil.make_archive(str(ROOT / f"{APP}-{VERSION}-windows"), "zip", dist, APP))
+    # pacchetto: installatore (doppio clic) + cartella del programma
+    stage = ROOT / "stage" / f"{APP}-{VERSION}-windows"
+    shutil.rmtree(stage.parent, ignore_errors=True)
+    shutil.copytree(dist / APP, stage / APP)
+    for f in (ROOT / "packaging" / "windows").iterdir():
+        shutil.copy2(f, stage / f.name)
+    out = Path(shutil.make_archive(str(ROOT / f"{APP}-{VERSION}-windows"), "zip", stage.parent, stage.name))
 print(f"{APP} {VERSION} (build {BUILD}) -> {out.name}")

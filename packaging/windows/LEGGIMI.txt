@@ -1,0 +1,9 @@
+Impose - installazione su Windows
+
+1. Estrai tutto il contenuto dello ZIP in una cartella (tasto destro > Estrai tutto).
+2. Fai doppio clic su "Installa Impose.cmd".
+   L'installatore sblocca i file, controlla e installa se serve .NET Framework 4.8 e WebView2,
+   copia il programma in %LOCALAPPDATA%\Programs\Impose, crea i collegamenti sul Desktop e nel menu Start e avvia Impose.
+3. Se Windows mostra "Windows ha protetto il PC": Ulteriori informazioni > Esegui comunque (il programma non e' firmato).
+
+Per disinstallare: "Disinstalla Impose.cmd" nella cartella di installazione.

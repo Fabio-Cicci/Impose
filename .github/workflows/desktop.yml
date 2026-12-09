@@ -1,5 +1,5 @@
 name: desktop
-on: [push, pull_request]
+on: workflow_dispatch   # la build si lancia solo a richiesta (gh workflow run desktop)
 
 jobs:
   build:
@@ -43,4 +43,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: impose-${{ matrix.os == 'macos-15-intel' && 'mac-intel' || matrix.os == 'macos-latest' && 'mac-apple-silicon' || 'windows' }}
-          path: ${{ runner.os == 'macOS' && 'Impose-*.dmg' || 'Impose-*.zip' }}
+          path: ${{ runner.os == 'macOS' && 'Impose-*.dmg' || 'stage/*-windows' }}
