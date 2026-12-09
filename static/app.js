@@ -293,14 +293,6 @@ document.addEventListener("click", e => {
   const b = e.target.closest("[data-save]");
   if (b) savePdf(b.dataset.save);
 });
-$("#savepdf").onclick = async () => {
-  await loadJobs();
-  const j = currentJobs()[0]; // il più recente
-  if (!j) return toast("Genera prima il PDF");
-  if (j.status === "failed") return toast(j.error || "Generazione non riuscita");
-  if (!j.output_id) return toast("PDF in preparazione: attendi qualche secondo");
-  savePdf(j.output_id);
-};
 // Chiudi: un solo lavoro in memoria. Nel desktop cancella i file del lavoro; sul server azzera solo la vista
 async function closeWork() {
   if ((state.jobIds.length || val("input_id")) && !(await askYes("Chiudere il lavoro? I PDF non esportati andranno persi."))) return;
