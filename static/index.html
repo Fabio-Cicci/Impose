@@ -137,8 +137,9 @@
       <details open><summary>Layout</summary>
       <label>Modo <select name="mode">
         <option value="none" selected>Solo pagine</option><option value="cut_stack">Cut &amp; stack</option><option value="nup">N-up</option>
-        <option value="step_repeat">Step &amp; repeat</option><option value="saddle">Punto metallico</option>
-        <option value="perfect">Brossura</option><option value="tile">Tile (poster)</option></select></label>
+        <option value="step_repeat">Step &amp; repeat</option><option value="tile">Tile (poster)</option>
+        <option disabled>Booklet ------</option>
+        <option value="saddle">Punto metallico</option><option value="perfect">Brossura</option></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
       <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
       <label class="flag" data-modes="nup cut_stack step_repeat"><input name="duplex" type="checkbox"> Fronte/retro</label>
