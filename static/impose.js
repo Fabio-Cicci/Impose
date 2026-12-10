@@ -313,6 +313,7 @@ function resetImpose() {
   if (typeof applyBleedDefault === "function") { form.elements.input_id.value = ""; applyBleedDefault(); form.elements.input_id.value = pdf; }
   for (const id of ["#range", "#rotpages", "#insert_pages", "#rule"]) $(id).value = "";
   $("#at").value = $("#count").value = 1; $("#rotscope").value = "all"; $("#rotpages").hidden = true;
+  $("#dupscope").value = "sel"; $("#trimscope").value = "all"; $("#duppages").hidden = $("#trimpages").hidden = true; $("#dupcount").value = 1; $("#trimpages").value = "";
   zoom.z = 1; $("#izoom").value = 100;
   $("#sheetbox").hidden = true; $("#slottip").hidden = true;
   $("#overlay").replaceChildren();
@@ -639,16 +640,20 @@ for (const b of document.querySelectorAll("[data-op]")) {
 $("#dupbox summary").addEventListener("click", e => { if (e.target.closest("input")) e.preventDefault(); });
 $("#dupbtn").onclick = () => {
   if (!val("input_id")) return toast(t("Scegli un PDF"));
-  const pages = $("#duppages").value.trim() || $("#range").value.trim();
-  if (!pages) return toast(t("Seleziona le pagine"));
+  const scope = $("#dupscope").value, pages = scopePages(scope, $("#duppages"));
+  if (scope !== "all" && !pages) return toast(t(scope === "sel" ? "Seleziona le pagine" : "Scrivi le pagine"));
   push({ op: "duplicate", pages, count: Math.max(1, Number($("#dupcount").value) || 1), collate: document.querySelector("[name=dupmode]:checked").value === "collate" });
   imp.selected.clear(); $("#range").value = ""; $("#duppages").value = ""; changed();
 };
+// "Tutte · Selezione · Pagine": come in "Ruota pagine"; il campo di testo compare solo con «Pagine»
+function scopePages(scope, input) { return scope === "all" ? "" : scope === "sel" ? $("#range").value.trim() : input.value.trim(); }
+for (const [sel, inp] of [["#dupscope", "#duppages"], ["#trimscope", "#trimpages"]]) $(sel).onchange = () => { $(inp).hidden = $(sel).value !== "pages"; };
 // rifila e sposta: vale solo per le pagine scelte; Applica aggiunge l'operazione e azzera i campi
 const TRIM = ["trim_left", "trim_right", "trim_top", "trim_bottom", "shift_x", "shift_y"];
 $("#trimapply").onclick = () => {
   if (!val("input_id")) return toast(t("Scegli un PDF"));
-  const o = { op: "trim", pages: $("#trimpages").value.trim() };
+  const scope = $("#trimscope").value, o = { op: "trim", pages: scopePages(scope, $("#trimpages")) };
+  if (scope !== "all" && !o.pages) return toast(t(scope === "sel" ? "Seleziona le pagine" : "Scrivi le pagine"));
   for (const n of TRIM) o[n] = num(n);
   if (TRIM.every(n => !o[n])) return toast(t("Scrivi almeno un valore"));
   push(o);

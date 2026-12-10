@@ -295,6 +295,7 @@ const T = {
   "Seleziona tutte": ["Select all", "Seleccionar todas", "Selecionar todas", "Alle auswählen"],
   "Deseleziona tutte": ["Deselect all", "Deseleccionar todas", "Desmarcar todas", "Alle abwählen"],
   "selezionate": ["selected", "seleccionadas", "selecionadas", "ausgewählt"],
+  "Scrivi le pagine": ["Enter the pages", "Escribe las páginas", "Escreva as páginas", "Seiten eingeben"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],

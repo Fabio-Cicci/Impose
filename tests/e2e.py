@@ -60,8 +60,8 @@ with sync_playwright() as p:
     expect(page.locator("#thumbs figure")).to_have_count(1)
     page.click("#dupbox summary")
     page.fill("#dupcount", "3")
-    page.click("#dupbtn")  # senza pagine: avviso
-    page.fill("#duppages", "1")
+    page.click("#dupbtn")  # selezione vuota: avviso
+    page.select_option("#dupscope", "pages"); page.fill("#duppages", "1")
     page.click("#dupbtn")
     expect(page.locator("#thumbs figure")).to_have_count(4, timeout=20_000)
     # menu sul nome dell'app -> Preferenze
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     page.click("#prefsok"); expect(page.locator("#appmenulist")).to_be_hidden()
     # rifila e sposta solo sulla pagina 2; bianco e nero sulla 3; barre comprimibili
     page.click("#ileft summary:text-is('Rifila e sposta')")
-    page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
+    page.select_option("#trimscope", "pages"); page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
     expect(page.locator("#ops li").last).to_contain_text("Rifila e sposta")
     assert page.input_value("#ileft [name=trim_top]") == "0"
     page.click("#ileft #grayopen")

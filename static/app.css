@@ -416,3 +416,8 @@ button.chip:hover { border-color: var(--accent) }
 #sidegrid { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: 8px; height: 134px; width: max-content; min-width: 100% }
 #sidegrid figure { flex: 0 0 auto; width: auto; height: 134px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; white-space: normal }
 #sidegrid img { display: block; height: 108px; width: auto; max-width: 160px; max-height: none; object-fit: contain }
+
+.scoperow { display: flex; gap: 6px; align-items: center }
+.scoperow select { flex: 1; min-width: 0 }
+#ileft .scoperow label.mini { display: flex; align-items: center; gap: 4px; margin: 0; width: auto; flex: none; color: var(--mute) }
+#ileft .scoperow label.mini input { width: 56px }
