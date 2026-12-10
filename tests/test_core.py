@@ -713,3 +713,11 @@ def test_fix_ops_validation():
         sequence([Op(op="font", from_name="X")], lambda d: 1)
     with pytest.raises(Exception):
         sequence([Op(op="spot", from_name="X", to_kind="cmyk", cmyk=(0, 0, 0, 200))], lambda d: 1)
+
+
+def test_sheet_auto(tmp_path):
+    # pagine 90x55, 2x2, abbondanza 3 mm: 90*2+3*2 x 55*2+3*2; +3 mm di interspazio = +3 per lato
+    g = _geo(tmp_path, pages=4, mode="step_repeat", cols=2, rows=2, sheet_auto=True, bleed=3, gap=0)
+    assert [round(v, 1) for v in g["sheet"]] == [186, 116]
+    g = _geo(tmp_path, pages=4, mode="step_repeat", cols=2, rows=2, sheet_auto=True, bleed=3, gap=3)
+    assert [round(v, 1) for v in g["sheet"]] == [189, 119]

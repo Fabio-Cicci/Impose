@@ -20,15 +20,16 @@ const PAPER = {
     "12×18\"": [304.8, 457.2], "35×50 cm": [350, 500] },
   us: { Letter: [215.9, 279.4], Legal: [215.9, 355.6], "Tabloid 11×17\"": [279.4, 431.8], "12×18\"": [304.8, 457.2], "13×19\"": [330.2, 482.6] },
 };
-const CUSTOM = "custom";
+const CUSTOM = "custom", AUTO = "auto"; // AUTO: il foglio ha le dimensioni del lavoro
 const formats = () => PAPER[prefs.paper] || PAPER.eu;
 function fillFormats() {
   form.elements.preset.replaceChildren(...Object.keys(formats()).map(k => h("option", { value: k }, k)),
-    h("option", { value: CUSTOM }, t("F.to personalizzato")));
+    h("option", { value: CUSTOM }, t("F.to personalizzato")), h("option", { value: AUTO }, t("Formato del lavoro (automatico)")));
   syncPreset();
 }
 // dalle misure scritte risale al formato (e all'orientamento); se non ne esiste uno, "personalizzato"
 function syncPreset() {
+  if (val("preset") === AUTO) return modeFields();
   const w = num("sheet_w"), hh = num("sheet_h");
   let hit = null;
   for (const [k, [a, b]] of Object.entries(formats()))
@@ -53,6 +54,7 @@ function params() {
     "mark_length", "mark_width", "mark_offset",
     "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center"]) p[n] = form.elements[n].checked;
+  p.sheet_auto = val("preset") === AUTO;
   if (imp.gapsX) p.gaps_x = imp.gapsX;
   if (imp.gapsY) p.gaps_y = imp.gapsY;
   if (Object.keys(imp.slotRot).length) p.slot_rot = imp.slotRot;
@@ -153,6 +155,11 @@ $("#fixok").onclick = e => {
   fixdlg.close(); mondlg.close();
   changed();
 };
+// pagine citate in un elenco tipo "1-3,5,ultima"
+const inPages = (spec, n, total) => !spec?.trim() || spec.split(",").some(part => {
+  const [a, b = a] = part.trim().toLowerCase().split("-").map(x => (x === "ultima" || x === "last" ? total : Number(x)));
+  return n >= a && n <= b;
+});
 const mondlg = $("#mondlg");
 $("#monopen").onclick = async () => {
   if (!needPdf()) return;
@@ -160,15 +167,23 @@ $("#monopen").onclick = async () => {
   $("#monsum").textContent = r.mixed
     ? `${t("Attenzione")}: ${r.formats.length} ${t("formati diversi")} (${r.formats.slice(0, 6).map(([w, hh]) => `${d(w)}×${d(hh)}`).join(", ")}${r.formats.length > 6 ? "…" : ""}) · ${r.total} ${t("pagine")}`
     : `${t("Tutte le pagine hanno lo stesso formato")}: ${d(first.w)}×${d(first.h)} ${unit()} · ${r.total} ${t("pagine")}`;
-  const missing = new Set(r.rows.flatMap(x => x.fonts.filter(f => !f.embedded).map(f => f.name)));
+  const swapped = (n, f) => imp.ops.findLast(o => o.op === "font" && o.from_name === f && inPages(o.pages, n, r.total));
+  const missing = new Set(r.rows.flatMap(x => x.fonts.filter(f => !f.embedded && !swapped(x.n, f.name)).map(f => f.name)));
   if (missing.size) $("#monsum").append(h("br"), h("span", { className: "mon-bad" }, `${t("Font non incorporati")}: ${[...missing].slice(0, 8).join(", ")}${missing.size > 8 ? "…" : ""}`));
+  const sub = [...new Set(r.rows.flatMap(x => x.fonts.map(f => swapped(x.n, f.name)).filter(Boolean)))];
+  if (sub.length) $("#monsum").append(h("br"), h("span", { className: "mon-swap" }, `${t("Font sostituiti")}: ${sub.map(o => `${o.from_name} → ${o.to_name}`).join(", ")}`));
+  if (r.intents?.length) $("#monsum").append(h("br"), h("span", {}, `${t("Profili incorporati")}: ${r.intents.join(", ")}`));
   const head = h("tr", {}, ...["Pag.", "Rifilo", "Pagina intera", "Abbondanza (sx · alto · dx · basso)", "Box", "Rot.", "CMYK", "RGB", "Font", "Tinte piatte", "Profili colore"].map(x => h("th", {}, t(x))));
   const rows = r.rows.map(x => h("tr", { className: x.w !== first.w || x.h !== first.h ? "warn" : "" },
     h("td", {}, String(x.n)), h("td", {}, `${d(x.w)} × ${d(x.h)}`), h("td", {}, `${d(x.page[0])} × ${d(x.page[1])}`),
     h("td", {}, x.bleed.map(d).join(" · ")), h("td", {}, [x.trimbox && "TrimBox", x.bleedbox && "BleedBox"].filter(Boolean).join(" ") || "—"),
     h("td", {}, x.rotate ? `${x.rotate}°` : "—"),
     h("td", {}, x.cmyk ? chip("CMYK", "cmyk") : "—"), h("td", {}, x.rgb ? chip("RGB", "rgb") : "—"),
-    h("td", {}, ...(x.fonts.length ? x.fonts.map(f => chip(f.embedded ? f.name : `${f.name} · ${t("non incorporato")}`, f.embedded ? "" : "bad", () => openFix("font", f.name))) : ["—"])),
+    h("td", {}, ...(x.fonts.length ? x.fonts.map(f => {
+      const sw = swapped(x.n, f.name);
+      if (sw) return chip(`${f.name} → ${sw.to_name} · ${t("sostituito")}`, "swap", () => openFix("font", f.name));
+      return chip(f.embedded ? f.name : `${f.name} · ${t("non incorporato")}`, f.embedded ? "" : "bad", () => openFix("font", f.name));
+    }) : ["—"])),
     h("td", {}, ...(x.spots.length ? x.spots.map(n => chip(n, "spot", () => openFix("spot", n, x.spot_cmyk?.[n]))) : ["—"])),
     h("td", {}, ...(x.profiles.length ? x.profiles.map(n => chip(n, "")) : ["—"]))));
   $("#montable").replaceChildren(h("table", {}, h("thead", {}, head), h("tbody", {}, ...rows)),
@@ -314,11 +329,29 @@ function resetImpose() {
   for (const id of ["#range", "#rotpages", "#insert_pages", "#rule"]) $(id).value = "";
   $("#at").value = $("#count").value = 1; $("#rotscope").value = "all"; $("#rotpages").hidden = true;
   $("#dupscope").value = "sel"; $("#trimscope").value = "all"; $("#duppages").hidden = $("#trimpages").hidden = true; $("#dupcount").value = 1; $("#trimpages").value = "";
-  zoom.z = 1; $("#izoom").value = 100;
+  zoom.z = 1; zoom.fit = true;
   $("#sheetbox").hidden = true; $("#slottip").hidden = true;
   $("#overlay").replaceChildren();
   for (const g of ["#thumbs", "#sortgrid", "#ops", "#warnings", "#sidegrid"]) $(g).replaceChildren();
+  imp.defaults = null; // le impostazioni di partenza si rileggono dal modulo appena azzerato
   clearGaps(); modeFields();
+}
+
+// titoli delle sezioni evidenziati quando contengono un valore diverso da quello di partenza
+function markSections() {
+  const now = snap();
+  imp.defaults ||= now;
+  const differs = el => {
+    if (!el.name || el.type === "button" || el.type === "file") return false;
+    const base = el.name in imp.defaults ? imp.defaults[el.name] : el.type === "checkbox" ? el.defaultChecked : el.defaultValue;
+    const cur = el.type === "checkbox" ? el.checked : el.value;
+    return base !== cur && !(base === "" && cur === "0");
+  };
+  for (const d of document.querySelectorAll("#iright details, #ileft details:not(.hl)")) {
+    let on = [...d.querySelectorAll("input, select, textarea")].some(differs);
+    if (d.querySelector("#pbleed")) on = differs(form.elements.bleed);
+    d.classList.toggle("has", on);
+  }
 }
 
 let timer;
@@ -387,27 +420,29 @@ async function onFormChange(e) {
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
   const entry = trackSettings(name); // subito: syncScale è asincrona e potrebbe mescolare due modifiche
-  if (SCALE_DEPS.includes(name)) await syncScale();
+  if (SCALE_DEPS.includes(name)) await syncScale(name);
   if (entry) entry.set.to = imp.base = snap();
   changed(true);
 }
 // scala: in percentuale larghezza e altezza seguono la percentuale; «adatta» e «riempi» usano lo spazio di ogni pagina sul foglio
 const SCALE_DEPS = ["resize_mode", "resize_pct", "mode", "cols", "rows", "gap", "sheet_w", "sheet_h", "preset", "orient", "bleed", "marks", "mark_length", "mark_offset"];
-async function syncScale() {
+async function syncScale(name) {
   const mode = val("resize_mode"), f = form.elements;
   if (!val("input_id")) return;
   if (mode === "percent") {
     const first = (await pageInfo()).rows[0], k = (Number(val("resize_pct")) || 100) / 100;
     f.resize_w.value = fromMm(first.w * k); f.resize_h.value = fromMm(first.h * k);
-  } else if ((mode === "fit" || mode === "fill") && ["nup", "cut_stack", "step_repeat"].includes(val("mode"))) {
+  } else if ((mode === "fit" || mode === "fill") && val("preset") !== AUTO && GRID_MODES.includes(val("mode"))) {
+    const booklet = ["saddle", "perfect"].includes(val("mode")); // libretto: due pagine affiancate, senza interspazi
     const reach = Math.max(num("bleed"), f.marks.checked ? num("mark_offset") + num("mark_length") : 0);
-    const cols = Math.max(1, Number(val("cols")) || 1), rows = Math.max(1, Number(val("rows")) || 1);
-    const gx = imp.gapsX ? imp.gapsX.reduce((a, b) => a + b, 0) : (cols - 1) * num("gap");
-    const gy = imp.gapsY ? imp.gapsY.reduce((a, b) => a + b, 0) : (rows - 1) * num("gap");
+    const cols = booklet ? 2 : Math.max(1, Number(val("cols")) || 1), rows = booklet ? 1 : Math.max(1, Number(val("rows")) || 1);
+    const gx = booklet ? 0 : imp.gapsX ? imp.gapsX.reduce((a, b) => a + b, 0) : (cols - 1) * num("gap");
+    const gy = booklet ? 0 : imp.gapsY ? imp.gapsY.reduce((a, b) => a + b, 0) : (rows - 1) * num("gap");
     const w = (num("sheet_w") - 2 * reach - gx) / cols, hh = (num("sheet_h") - 2 * reach - gy) / rows;
     if (w > 0 && hh > 0) { f.resize_w.value = fromMm(w); f.resize_h.value = fromMm(hh); }
-  }
+  } else if (mode === "none" && name === "resize_mode") { f.resize_w.value = 0; f.resize_h.value = 0; } // non scalare: torna alle misure originali
 }
+const GRID_MODES = ["nup", "cut_stack", "step_repeat", "saddle", "perfect"];
 form.onchange = onFormChange;
 // "Rifila e sposta" sta nella barra delle pagine ma fa parte dello stesso modulo
 $("#ileft").addEventListener("change", e => { if (e.target.form === form) onFormChange(e); });
@@ -435,7 +470,7 @@ async function sideStrip(force) {
         const n = r.start + k;
         const f = h("figure", { title: `${t("Facciata")} ${n}` }, h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
         f.dataset.side = n;
-        f.onclick = () => go(n);
+        f.onclick = () => showFit(n);
         return f;
       }),
       ...(r.start + r.thumbs.length <= r.total ? [nav("›", r.start + r.thumbs.length)] : []));
@@ -526,13 +561,15 @@ async function sheet() {
   const token = ++imp.token;
   $("#sheetinfo").textContent = t("Aggiorno…");
   try {
-    const r = await api("impose/preview", request({ side: imp.side, zoom: Math.min(3, Math.max(1, zoom.z)) }));
+    const r = await api("impose/preview", request({ side: imp.side, zoom: previewZoom() }));
     if (token !== imp.token) return;
     Object.assign(imp, { side: r.side, sides: r.sides, info: r });
     $("#sheet").src = "data:image/png;base64," + r.png;
     showSheet();
     const face = r.duplex ? `${t("foglio")} ${Math.ceil(r.side / 2)} ${r.side % 2 ? t("fronte") : t("retro")}` : `${t("foglio")} ${r.side}`;
-    $("#sheetinfo").textContent = `${t("Facciata")} ${r.side}/${r.sides} · ${face} · ${r.pages} ${t("pagine")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}`;
+    const [sw, sh] = r.geo?.sheet || [];
+    $("#sheetinfo").textContent = `${t("Facciata")} ${r.side}/${r.sides} · ${face} · ${r.pages} ${t("pagine")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}` +
+      (val("preset") === AUTO && sw ? ` · ${t("foglio")} ${fmt(sw)}×${fmt(sh)} ${unit()}` : "");
     drawOverlay();
     $("#warnings").textContent = r.warnings.join("\n");
   } catch (e) {
@@ -542,12 +579,13 @@ async function sheet() {
 }
 function modeFields() {
   syncBleed();
+  markSections();
   $("#marksfields").hidden = !form.elements.marks.checked;
   for (const b of form.querySelectorAll("[data-align]")) b.setAttribute("aria-pressed", String(b.dataset.align === val("stamp_align")));
   for (const el of form.querySelectorAll("[data-scale]")) el.hidden = val("resize_mode") !== el.dataset.scale;
-  const custom = val("preset") === CUSTOM;
+  const custom = val("preset") === CUSTOM, auto = val("preset") === AUTO;
   for (const el of form.querySelectorAll("[data-modes]")) {
-    el.hidden = !el.dataset.modes.split(" ").includes(val("mode")) || ("custom" in el.dataset && !custom) || ("nocustom" in el.dataset && custom);
+    el.hidden = !el.dataset.modes.split(" ").includes(val("mode")) || ("custom" in el.dataset && !custom) || ("nocustom" in el.dataset && (custom || auto));
   }
 }
 
@@ -602,6 +640,7 @@ function listOps() {
   $("#opcount").textContent = imp.log.length ? `(${imp.log.length})` : "";
   $("#undo").disabled = !imp.log.length; $("#redo").disabled = !imp.redo.length; $("#clearops").disabled = !imp.log.length;
 }
+$("#histtoggle").onclick = () => $("#history").classList.toggle("full");
 function redoEntry(e) {
   if (e.op) imp.ops.push(e.op); else restoreSnap(e.set.to);
   imp.log.push(e);
@@ -687,26 +726,40 @@ $("#ipreview").onclick = e => {
   e.currentTarget.setAttribute("aria-pressed", on);
   showSheet();
 };
-// zoom: 100% = foglio intero nella finestra; sopra, l'anteprima viene rigenerata più nitida
-const zoom = { z: 1, timer: 0 };
+// zoom: 100% = dimensione reale del foglio di destinazione (96 px per pollice); «fit» = tutto il foglio nella finestra
+const zoom = { z: 1, fit: true, timer: 0 };
+const PX_MM = 96 / 25.4, ZOOM_STEP = 25;
+const fitZoom = ([sw, sh]) => {
+  const pane = $("#stage"), px = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 330) * sw / sh));
+  return px / (sw * PX_MM);
+};
+const previewZoom = () => Math.min(3, Math.max(1, zoom.z * PX_MM * (window.devicePixelRatio || 1) * (imp.info?.geo?.sheet[0] || 0) / 700 || 1));
 function fitSheet() {
   const g = imp.info?.geo;
   if (!g) return;
-  const [sw, sh] = g.sheet, pane = $("#stage");
-  const base = Math.max(60, Math.min(pane.clientWidth - 40, (window.innerHeight - 330) * sw / sh));
-  $("#sheet").style.width = Math.round(base * zoom.z) + "px";
+  if (zoom.fit) zoom.z = fitZoom(g.sheet);
+  $("#sheet").style.width = Math.round(g.sheet[0] * PX_MM * zoom.z) + "px";
+  $("#izoom").value = Math.round(zoom.z * 100);
   drawRulers();
 }
-function setZoom(pct) {
+function setZoom(pct, fit = false) {
+  zoom.fit = fit;
   zoom.z = Math.min(8, Math.max(0.1, pct / 100));
-  $("#izoom").value = Math.round(zoom.z * 100);
   fitSheet();
   clearTimeout(zoom.timer);
   if (imp.info) zoom.timer = setTimeout(sheet, 350);
 }
-$("#izoomin").onclick = () => setZoom(Math.round(zoom.z * 100 * 1.25));
-$("#izoomout").onclick = () => setZoom(Math.round(zoom.z * 100 / 1.25));
+// la lente porta al quarto più vicino (85% → 75% → 50%…), poi procede a passi di 25
+const stepZoom = dir => {
+  const cur = Math.round(zoom.z * 100), q = cur / ZOOM_STEP;
+  const to = dir > 0 ? Math.floor(q + 1e-9) + 1 : (Number.isInteger(q) ? q - 1 : Math.floor(q));
+  setZoom(Math.max(10, to * ZOOM_STEP));
+};
+$("#izoomin").onclick = () => stepZoom(1);
+$("#izoomout").onclick = () => stepZoom(-1);
 $("#izoom").onchange = e => setZoom(Number(e.target.value) || 100);
+// clic su una facciata della striscia: pagina a tutto schermo
+const showFit = n => { zoom.fit = true; return go(n); };
 addEventListener("resize", fitSheet);
 // Monitor sul foglio: rifilo, abbondanza, segni, margini e quote disegnati sopra l'anteprima, in mm
 const LAYERS = (() => { try { return JSON.parse(localStorage.getItem("vdp-layers")) || {}; } catch { return {}; } })();

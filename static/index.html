@@ -45,11 +45,12 @@
       <h2>Pagine</h2>
       <input id="range" hidden>
       <details id="history" class="hl" open><summary>Cronologia attività <span id="opcount"></span></summary>
+        <div id="histbar"><button id="histtoggle" type="button" class="icon" title="Espandi / comprimi la cronologia" aria-label="Espandi / comprimi la cronologia"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg></button></div>
         <ol id="ops"></ol><p class="hint" id="nohist">Nessuna attività registrata</p>
         <div class="row"><button id="undo" type="button">↶ Annulla</button><button id="redo" type="button">↷ Ripristina</button><button id="clearops" type="button">Cancella tutto</button></div>
       </details>
       <details><summary>Abbondanza</summary>
-        <label class="bleedrow">Abbondanza<span class="u"></span> <input id="pbleed" type="number" step="any" min="0" inputmode="decimal"><button type="button" id="pbleedread" class="icon" title="Leggi l'abbondanza dal PDF" aria-label="Leggi l'abbondanza dal PDF">↺</button></label>
+        <label class="bleedrow">Abbondanza<span class="u"></span> <input id="pbleed" type="number" step="any" min="0" inputmode="decimal"><button type="button" id="pbleedread" class="icon" title="Leggi l'abbondanza dal PDF" aria-label="Leggi l'abbondanza dal PDF">Leggi dal PDF</button></label>
         <label>Origine <select id="pbleed_mode"><option value="existing">Già nel PDF</option><option value="mirror">Genera specchiando i bordi</option><option value="scale">Genera ingrandendo</option></select></label>
       </details>
       <details open><summary>Azioni sulle pagine</summary>
@@ -61,15 +62,17 @@
           <button data-op="reverse" title="Inverte la sequenza delle pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg> Inverti sequenza pagine</button>
         </div>
         <details><summary>Aggiungi pagine</summary>
-          <label>Posizione <input id="at" type="number" value="1" min="1"></label>
-          <label>Quantità <input id="count" type="number" value="1" min="1"></label>
+          <div class="addrow">
+            <label>Posizione <input id="at" type="number" value="1" min="1"></label>
+            <label>Quantità <input id="count" type="number" value="1" min="1"></label>
+          </div>
           <button data-op="insert_blank" class="primary" title="Inserisce pagine bianche">Aggiungi pagine</button>
         </details>
         <details><summary>Ruota pagine</summary>
         <div class="rotbox">
           <select id="rotscope" aria-label="Pagine da ruotare"><option value="all">Tutte</option><option value="sel">Selezione</option><option value="pages">Pagine</option></select>
           <input id="rotpages" placeholder="es. 1-3,5,ultima" hidden>
-          <div class="row"><button data-op="rotate" title="Ruota le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/></svg> Ruota</button>
+          <div class="row"><button data-op="rotate" title="Ruota le pagine"><svg class="i" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.8-6.1"/><path d="M20.5 4v5h-5"/></svg> Ruota</button>
             <select id="angle" aria-label="Gradi"><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></div>
         </div>
         </details>
@@ -122,7 +125,7 @@
           <label><input type="checkbox" data-layer="tips" checked> Quote al passaggio del mouse</label>
         </div>
         <button id="irulers" class="tog icon" aria-pressed="false" aria-label="Mostra o nascondi i righelli" title="Mostra o nascondi i righelli (zero in alto a sinistra)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 7v4M10 7v3M14 7v4M18 7v3"/></svg></button>
-        <span class="zoombox"><button id="izoomout" class="icon" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="izoomin" class="icon" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="izoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = adatta alla finestra"><span>%</span></span>
+        <span class="zoombox"><button id="izoomout" class="icon" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="izoomin" class="icon" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="izoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = dimensione reale del foglio"><span>%</span></span>
         <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
       <div id="warnings"></div>
       <div id="sheetbox" hidden><img id="sheet" alt="Anteprima del foglio"><svg id="overlay" preserveAspectRatio="none"></svg><div id="rulerx" class="ruler" hidden></div><div id="rulery" class="ruler" hidden></div><div id="gapfields"></div><div id="slottip" hidden></div></div>
@@ -161,7 +164,7 @@
       <label data-modes="tile">Margine foglio<span class="u"></span> <input name="margin" type="number" step="any" value="10"></label>
       </details>
       <details open><summary>Abbondanza</summary>
-      <label class="bleedrow">Abbondanza<span class="u"></span> <input name="bleed" type="number" step="any" min="0" value="0" inputmode="decimal"><button type="button" id="bleedread" class="icon" title="Leggi l'abbondanza dal PDF" aria-label="Leggi l'abbondanza dal PDF">↺</button></label>
+      <label class="bleedrow">Abbondanza<span class="u"></span> <input name="bleed" type="number" step="any" min="0" value="0" inputmode="decimal"><button type="button" id="bleedread" class="icon" title="Leggi l'abbondanza dal PDF" aria-label="Leggi l'abbondanza dal PDF">Leggi dal PDF</button></label>
       <label>Origine <select name="bleed_mode"><option value="existing">Già nel PDF</option>
         <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
       </details>

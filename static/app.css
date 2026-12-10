@@ -364,9 +364,9 @@ header .appmenu .logo:hover { background: var(--panel2); border-color: var(--lin
 #sidegrid figure.on { border-color: var(--accent); background: var(--accent-soft) }
 #sidegrid img { max-height: calc(100% - 18px); max-width: 130px; box-shadow: 0 2px 8px #1b233033; background: var(--paper) }
 #sidegrid figcaption { font-size: 11px }
-.bleedrow input { width: 64px !important; flex: none }
+.bleedrow input { width: 5ch !important; flex: none; padding-left: 4px; padding-right: 4px }
 .bleedrow { display: flex; align-items: center; gap: 6px }
-.bleedrow button { padding: 2px 7px; flex: none }
+.bleedrow button { padding: 2px 10px; flex: none; white-space: nowrap; font-size: 12px }
 details.sub { margin-left: 4px }
 .mon-ok { color: var(--ok, #1a7f37) } .mon-bad { color: var(--warn); font-weight: 700 }
 .chip { display: inline-block; padding: 0 6px; margin: 1px 2px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line2); font-size: 11px }
@@ -382,7 +382,7 @@ details.sub { margin-left: 4px }
 #iright label, #ileft details label:not(.flag) { margin-bottom: 4px }
 #ileft details label:not(.flag):not(.bleedrow) { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mute) }
 #ileft details label:not(.flag) > :is(input, select) { width: 58%; flex: none; margin: 0 }
-#ileft .bleedrow > input { width: 64px }
+#ileft .bleedrow > input { width: 5ch }
 #ileft .tools { margin: 4px 0; gap: 4px }
 #ileft details > button { margin-bottom: 4px }
 #ileft details details { background: transparent; border-color: var(--line); margin-left: 0 }
@@ -421,3 +421,21 @@ button.chip:hover { border-color: var(--accent) }
 .scoperow select { flex: 1; min-width: 0 }
 #ileft .scoperow label.mini { display: flex; align-items: center; gap: 4px; margin: 0; width: auto; flex: none; color: var(--mute) }
 #ileft .scoperow label.mini input { width: 56px }
+
+/* sezione con valori impostati */
+details.has > summary { color: var(--accent); font-weight: 700 }
+details.has > summary::after { content: " ●"; font-size: 9px; vertical-align: 2px }
+/* cronologia: elenco completo */
+#history.full #ops { max-height: none }
+#histbar { display: flex; justify-content: flex-end; margin: -2px 0 4px }
+#histtoggle { padding: 1px 6px }
+#histtoggle svg { transition: transform .15s }
+#history.full #histtoggle svg { transform: rotate(180deg) }
+/* Aggiungi pagine: etichette sopra i campi, su una riga */
+.addrow { display: flex; gap: 8px; margin: 4px 0 }
+#ileft .addrow label { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; flex: 1; min-width: 0 }
+.addrow input { width: 100% }
+.rotbox button svg.i { width: 20px; height: 20px }
+#overlay .rot-ic { stroke-width: 1.3 }
+.chip.swap { background: #fff4d6; border-color: #d99a00; color: #7a5200; font-weight: 700 }
+.mon-swap { color: #7a5200; font-weight: 700 }

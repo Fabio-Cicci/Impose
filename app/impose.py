@@ -13,6 +13,7 @@ class Impose(Content):
     mode: Literal["none", "nup", "cut_stack", "step_repeat", "saddle", "perfect", "tile"] = "none"
     sheet_w: float = Field(320, ge=20, le=2000)  # mm
     sheet_h: float = Field(450, ge=20, le=2000)
+    sheet_auto: bool = False  # foglio "su misura": formato = ingombro del lavoro (pagine, interspazi, abbondanza o segni)
     cols: int = Field(2, ge=1, le=50)
     rows: int = Field(2, ge=1, le=50)
     gap: float = Field(0, ge=0, le=100)
@@ -91,6 +92,9 @@ class Layout:
             self.total = len(self.b.seq)
             self.cols, self.rows, sides, folds = plan(self.total, o)
             self.w, self.h = self.b.geometry(0)
+            if o.sheet_auto and o.mode not in ("none", "tile"):
+                self._auto_sheet()
+                o = self.o
             if o.mode == "tile":
                 self._tiles()
             else:
@@ -114,6 +118,15 @@ class Layout:
         """Spazio richiesto fuori dal rifilo."""
         o = self.o
         return max(o.bleed, o.mark_offset + o.mark_length if o.marks else 0) * MM
+
+    def _auto_sheet(self):
+        """Formato del foglio = ingombro del blocco di pagine più lo spazio fuori dal rifilo (abbondanza o segni)."""
+        o = self.o
+        folded = o.mode in ("saddle", "perfect")
+        pick = lambda vals, n: [0 if folded else (vals[i] if len(vals) == n - 1 else o.gap) * MM for i in range(n - 1)]
+        bw = self.cols * self.w + sum(pick(o.gaps_x, self.cols))
+        bh = self.rows * self.h + sum(pick(o.gaps_y, self.rows))
+        self.o = o.model_copy(update={"sheet_w": (bw + 2 * self.reach) / MM, "sheet_h": (bh + 2 * self.reach) / MM, "center": True})
 
     def _check_fit(self):
         o = self.o

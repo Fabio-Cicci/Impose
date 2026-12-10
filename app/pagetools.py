@@ -80,13 +80,31 @@ def _color_space(cs, found):
         pass
 
 
+def icc_description(data: bytes) -> str | None:
+    """Descrizione del profilo ICC (tag 'desc': testo ASCII nei profili v2, 'mluc' unicode nei v4)."""
+    try:
+        count = int.from_bytes(data[128:132], "big")
+        for k in range(min(count, 100)):
+            sig, off, size = data[132 + 12 * k:136 + 12 * k], *(int.from_bytes(data[136 + 12 * k + j:140 + 12 * k + j], "big") for j in (0, 4))
+            if sig != b"desc":
+                continue
+            tag = data[off:off + size]
+            if tag[:4] == b"desc":
+                n = int.from_bytes(tag[8:12], "big")
+                return tag[12:12 + n].split(b"\0")[0].decode("latin-1").strip() or None
+            if tag[:4] == b"mluc":
+                length, rel = int.from_bytes(tag[20:24], "big"), int.from_bytes(tag[24:28], "big")
+                return tag[rel:rel + length].decode("utf-16-be", "replace").strip("\0 ") or None
+    except Exception:
+        pass
+    return None
+
+
 def _profile_name(stream, n):
     try:
-        data = stream.read_bytes()[:400]
-        i = data.find(b"desc")
-        if i > 0 and data[i + 4:i + 8] == b"\0\0\0\0":
-            ln = int.from_bytes(data[i + 8:i + 12], "big")
-            return data[i + 12:i + 12 + ln].split(b"\0")[0].decode("latin-1").strip() or f"ICC {n}c"
+        name = icc_description(stream.read_bytes()[:4096])
+        if name:
+            return name
     except Exception:
         pass
     return {4: "ICC CMYK", 3: "ICC RGB"}.get(n, "ICC grigio")
@@ -139,10 +157,19 @@ def pages_info(path: Path) -> dict:
                 if n >= MAX_ROWS:
                     break
             total = len(pdf.pages)
+            intents = []
+            for oi in pdf.Root.get("/OutputIntents", []):
+                try:
+                    prof = oi.get("/DestOutputProfile")
+                    name = (icc_description(prof.read_bytes()[:4096]) if prof is not None else None) or str(oi.get("/OutputConditionIdentifier", "")) or None
+                    if name and name not in intents:
+                        intents.append(name)
+                except Exception:
+                    continue
     except Exception as e:
         raise RenderError("PDF illeggibile o protetto") from e
     sizes = {(r["w"], r["h"]) for r in rows}
-    return {"total": total, "rows": rows, "shown": len(rows), "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
+    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
 
 
 # ---- annulla booklet -------------------------------------------------------------------------
