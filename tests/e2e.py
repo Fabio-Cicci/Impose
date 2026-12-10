@@ -119,6 +119,11 @@ with sync_playwright() as p:
     expect(page.locator("#ops li")).to_have_count(3)
     expect(page.locator("#ops li.future")).to_have_count(1)
     assert page.input_value("#impose [name=gap]") == "3"
+    page.click("#clearops")  # cancellare la cronologia riporta il lavoro alle condizioni iniziali, dopo un avviso
+    expect(page.locator("#askdlg p")).to_contain_text("condizioni iniziali")
+    page.click("#askdlg button.primary")
+    expect(page.locator("#ops li")).to_have_count(0)
+    assert page.input_value("#impose [name=gap]") == "0"
     # quota: altri 4 lavori completano le 50.000 pagine, il successivo è rifiutato
     asset = page.evaluate("""async () => (await (await fetch('/api/assets')).json()).find(a => a.name === 'base.pdf').id""")
     codes = page.evaluate("""async id => (await fetch('/api/jobs', {method: 'POST', headers: {'X-Requested-With': 'vdp'},

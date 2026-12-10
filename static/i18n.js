@@ -276,7 +276,7 @@ const T = {
   "Nessuna attività registrata": ["No activity yet", "Sin actividad", "Nenhuma atividade", "Noch keine Aktivität"],
   "Torna a questo punto": ["Go back to this step", "Volver a este paso", "Voltar a este passo", "Zu diesem Schritt zurück"],
   "Ripristina fino a qui": ["Restore up to here", "Restaurar hasta aquí", "Restaurar até aqui", "Bis hierher wiederherstellen"],
-  "Cancellare tutte le attività registrate?": ["Clear all recorded activity?", "¿Borrar toda la actividad?", "Apagar todas as atividades?", "Alle Aktivitäten löschen?"],
+  "Cancellando la cronologia il lavoro torna alle condizioni iniziali: tutte le operazioni e le impostazioni modificate saranno annullate. Continuare?": ["Clearing the history returns the job to its initial state: all operations and changed settings will be undone. Continue?", "Al borrar el historial el trabajo vuelve a su estado inicial: se anularán todas las operaciones y ajustes modificados. ¿Continuar?", "Ao apagar o histórico o trabalho volta ao estado inicial: todas as operações e ajustes alterados serão desfeitos. Continuar?", "Beim Löschen des Verlaufs kehrt der Auftrag in den Anfangszustand zurück: alle Vorgänge und geänderten Einstellungen werden rückgängig gemacht. Fortfahren?"],
   "Ripristina": ["Redo", "Rehacer", "Refazer", "Wiederholen"],
   "Cancella tutto": ["Clear all", "Borrar todo", "Limpar tudo", "Alles löschen"],
   "Rotazione riquadro": ["Slot rotation", "Rotación del recuadro", "Rotação do quadro", "Feldrotation"],
@@ -337,7 +337,7 @@ const T = {
   "Su pagine": ["On pages", "En páginas", "Nas páginas", "Auf Seiten"],
   "Scala": ["Scale", "Escala", "Escala", "Skalierung"],
   "Nessuna": ["None", "Ninguno", "Nenhum", "Keine"],
-  "Genera PDF imposto": ["Generate imposed PDF", "Generar PDF impuesto", "Gerar PDF imposto", "Ausgeschossenes PDF erzeugen"],
+  "Salva PDF": ["Save PDF", "Guardar PDF", "Salvar PDF", "PDF speichern"],
   "Lavori": ["Jobs", "Trabajos", "Trabalhos", "Aufträge"],
   // pannello pagine
   "Ordina pagine…": ["Arrange pages…", "Ordenar páginas…", "Ordenar páginas…", "Seiten anordnen…"],

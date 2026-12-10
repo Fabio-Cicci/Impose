@@ -346,7 +346,7 @@ const shown = (n, v) => {
 const diffKeys = (a, b) => Object.keys(b).filter(k => a[k] !== b[k]);
 function trackSettings(name) {
   const now = snap(), pdf = val("input_id");
-  if (!imp.base || imp.lastPdf !== pdf) { Object.assign(imp, { base: now, lastPdf: pdf, log: [], redo: [] }); return null; }
+  if (!imp.base || imp.lastPdf !== pdf) { Object.assign(imp, { base: now, initial: now, lastPdf: pdf, log: [], redo: [] }); return null; }
   const keys = diffKeys(imp.base, now);
   if (!keys.length) return null;
   const k = keys.includes(name) ? name : keys[0];
@@ -661,7 +661,12 @@ function undo() { syncLog(); const e = imp.log.pop(); if (e) { undoEntry(e); imp
 function redo() { if (imp.redo.length) redoEntry(imp.redo.pop()); imp.selected.clear(); changed(); }
 $("#undo").onclick = undo;
 $("#redo").onclick = redo;
-$("#clearops").onclick = async () => { if (await askYes(t("Cancellare tutte le attività registrate?"))) { imp.ops = []; imp.redo = []; imp.log = []; imp.selected.clear(); changed(); } };
+$("#clearops").onclick = async () => {
+  if (!(await askYes(t("Cancellando la cronologia il lavoro torna alle condizioni iniziali: tutte le operazioni e le impostazioni modificate saranno annullate. Continuare?")))) return;
+  imp.ops = []; imp.redo = []; imp.log = []; imp.selected.clear();
+  if (imp.initial) restoreSnap(imp.initial); // anche le impostazioni tornano com'erano all'apertura
+  changed();
+};
 $("#thumbprev").onclick = () => { imp.start = Math.max(1, imp.start - 24); thumbs(); };
 $("#thumbnext").onclick = () => { if (imp.start + 24 <= imp.total) { imp.start += 24; thumbs(); } };
 // Anteprima accesa: immagine del foglio. Spenta: solo ingombro e numero di ogni pagina, disegnati sul foglio

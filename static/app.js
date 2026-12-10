@@ -241,7 +241,7 @@ async function generateAndSave(makeJob, baseName) {
         return;
       }
     }
-  } finally { if (btn) { btn.disabled = false; btn.textContent = t("Genera PDF imposto"); } }
+  } finally { if (btn) { btn.disabled = false; btn.textContent = t("Salva PDF"); } }
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

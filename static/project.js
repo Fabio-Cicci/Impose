@@ -20,6 +20,7 @@ function projectState() {
   const history = {
     log: imp.log.map(e => (e.op ? { op: imp.ops.indexOf(e.op) } : { set: packSet(e.set) })),
     redo: imp.redo.map(e => (e.op ? { op: packOp(e.op) } : { set: packSet(e.set) })),
+    initial: imp.initial ? packSnap(imp.initial) : null, // condizioni di partenza: "Cancella tutto" ci riporta lì
   };
   return {
     impose: { fields, ops: imp.ops.map(packOp), history,
@@ -47,6 +48,7 @@ async function restoreProject(p) {
   const hist = p.impose?.history;
   imp.base = snap(); imp.lastPdf = val("input_id");
   imp.log = hist ? hist.log.map(e => (e.op !== undefined ? { op: imp.ops[e.op] } : unSet(e.set))).filter(e => e.set || e.op) : [];
+  imp.initial = hist?.initial ? unSnap(hist.initial) : (imp.log.find(e => e.set)?.set.from || imp.base);
   imp.redo = hist ? hist.redo.map(e => (e.op ? { op: unpackOp(e.op) } : unSet(e.set))) : [];
   $("#wizard").hidden = true;
   fillFiles(known);
