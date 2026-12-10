@@ -34,6 +34,8 @@ cmd = [
     "--hidden-import", "uvicorn.loops.auto", "--hidden-import", "uvicorn.protocols.http.auto",
     "--hidden-import", "app._build",
 ]
+# icona dell'app (rigenerabile con packaging/make_icons.py dall'immagine sorgente)
+cmd += ["--icon", str(ROOT / "packaging" / "icons" / ("Impose.ico" if sys.platform == "win32" else "Impose.icns"))]
 if sys.platform == "win32":  # versione nelle proprietà del file .exe (4 numeri: versione.build)
     a, b, c = (int(x) for x in VERSION.split("."))
     vi = f"""VSVersionInfo(
