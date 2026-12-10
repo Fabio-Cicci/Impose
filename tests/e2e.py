@@ -73,7 +73,12 @@ with sync_playwright() as p:
     page.fill("#trimpages", "2"); page.fill("#ileft [name=trim_top]", "3"); page.click("#trimapply")
     expect(page.locator("#ops li").last).to_contain_text("Rifila e sposta")
     assert page.input_value("#ileft [name=trim_top]") == "0"
-    page.locator("#thumbs figure").nth(2).click(); page.click("[data-op=gray]")
+    page.click("#ileft #grayopen")
+    page.locator("#graygrid figure").nth(2).click()
+    expect(page.locator("#graygrid figure.on .flagbox")).to_be_visible()
+    page.click("#graygrid figure.on .flagbox")  # il flag deseleziona
+    expect(page.locator("#graygrid figure.on")).to_have_count(0)
+    page.locator("#graygrid figure").nth(2).click(); page.click("#grayok")
     expect(page.locator("#ops li").last).to_contain_text("Bianco e nero")
     page.click("#togsettings"); expect(page.locator("#iright")).to_be_hidden()
     page.click("#togsettings"); expect(page.locator("#iright")).to_be_visible()

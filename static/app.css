@@ -160,10 +160,10 @@ dialog h2 { margin: 0 0 12px; font-size: 16px }
 .dlg-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px }
 .dlg-f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px }
 .hint { color: var(--mute); font-size: 12px; margin: 10px 0 0 }
-#sortgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: 58vh; overflow: auto; padding: 4px }
-#sortgrid figure { margin: 0; padding: 6px; border: 1px solid var(--line2); border-radius: 8px; text-align: center; cursor: pointer; background: var(--panel2) }
-#sortgrid figure.on { border-color: var(--accent); background: var(--accent-soft) }
-#sortgrid img { max-width: 100%; max-height: 150px; box-shadow: 0 2px 8px #1b233033; background: var(--paper) }
+#sortgrid, #graygrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; max-height: 58vh; overflow: auto; padding: 4px }
+#sortgrid figure, #graygrid figure { margin: 0; padding: 6px; border: 1px solid var(--line2); border-radius: 8px; text-align: center; cursor: pointer; background: var(--panel2) }
+#sortgrid figure.on, #graygrid figure.on { border-color: var(--accent); background: var(--accent-soft) }
+#sortgrid img, #graygrid img { max-width: 100%; max-height: 150px; box-shadow: 0 2px 8px #1b233033; background: var(--paper) }
 dialog::backdrop { background: #1b233066; backdrop-filter: blur(3px) }
 dialog label { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 9px }
 #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); color: var(--ink); padding: 11px 16px; border-radius: 9px; border: 1px solid var(--line2); border-left: 3px solid var(--accent); box-shadow: 0 10px 30px #1b23303a; max-width: 80vw; white-space: pre-line; z-index: 9 }
@@ -407,3 +407,12 @@ details.hl > summary { color: var(--accent) }
 button.chip { cursor: pointer; font: inherit; font-size: 11px; padding: 0 6px }
 button.chip:hover { border-color: var(--accent) }
 .cmyk4 { display: flex; gap: 6px; margin: 4px 0 } .cmyk4 input { width: 100% }
+
+#graygrid figure { position: relative }
+.flagbox { display: none; position: absolute; right: 6px; bottom: 22px; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); border-color: transparent; font-size: 13px; line-height: 1; align-items: center; justify-content: center }
+#graygrid figure.on .flagbox { display: inline-flex }
+/* striscia facciate: misure in pixel (WebKit risolve male altezze in percentuale dentro i flex) */
+#sidestrip { height: 152px; box-sizing: border-box; display: block; white-space: nowrap }
+#sidegrid { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: 8px; height: 134px; width: max-content; min-width: 100% }
+#sidegrid figure { flex: 0 0 auto; width: auto; height: 134px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: space-between; white-space: normal }
+#sidegrid img { display: block; height: 108px; width: auto; max-width: 160px; max-height: none; object-fit: contain }

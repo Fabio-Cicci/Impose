@@ -378,6 +378,10 @@ async function onFormChange(e) {
   }
   if (["mode", "cols", "rows"].includes(name)) clearGaps();
   if (name === "mode") { form.elements.cols.value = 1; form.elements.rows.value = 1; } // cambiando modo si riparte da 1 × 1
+  if (name === "mode") { // punto metallico: foglio orizzontale di default (due pagine affiancate); gli altri modi tornano in verticale
+    form.elements.orient.value = e.target.value === "saddle" ? "o" : "v";
+    applyPreset();
+  }
   if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
@@ -441,6 +445,38 @@ function paintStrip() {
   for (const f of $("#sidegrid").children) f.classList?.toggle("on", Number(f.dataset.side) === imp.side);
   $("#sidegrid .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+// ---- finestra "Bianco e nero": si scelgono le pagine con il flag, poi si applica
+const graydlg = $("#graydlg"), gray = { start: 1, total: 0, pick: new Set(), token: 0 };
+const grayInfo = (n0, n1) => ($("#grayrange").textContent = `${n0}-${n1} ${t("di")} ${gray.total} · ${t("selezionate")}: ${gray.pick.size}`);
+async function grayThumbs() {
+  const token = ++gray.token;
+  const r = await api("impose/thumbs", request({ start: gray.start }));
+  if (token !== gray.token) return;
+  Object.assign(gray, { total: r.total, start: r.start });
+  const last = r.start + r.thumbs.length - 1;
+  $("#graygrid").replaceChildren(...r.thumbs.map((png, k) => {
+    const n = r.start + k;
+    const f = h("figure", { className: gray.pick.has(n) ? "on" : "" }, h("img", { src: "data:image/png;base64," + png }), h("figcaption", {}, String(n)));
+    const flag = h("button", { type: "button", className: "flagbox", title: t("Deseleziona"), "aria-label": t("Deseleziona") }, "✓");
+    flag.onclick = e => { e.stopPropagation(); gray.pick.delete(n); f.classList.remove("on"); grayInfo(r.start, last); };
+    f.onclick = () => { gray.pick.add(n); f.classList.add("on"); grayInfo(r.start, last); };
+    f.append(flag);
+    return f;
+  }));
+  grayInfo(r.start, last);
+}
+$("#grayopen").onclick = () => { if (!needPdf()) return; gray.pick.clear(); gray.start = 1; graydlg.showModal(); grayThumbs(); };
+$("#grayprev").onclick = () => { gray.start = Math.max(1, gray.start - 24); grayThumbs(); };
+$("#graynext").onclick = () => { if (gray.start + 24 <= gray.total) { gray.start += 24; grayThumbs(); } };
+$("#grayall").onclick = () => { for (let n = 1; n <= gray.total; n++) gray.pick.add(n); grayThumbs(); };
+$("#graynone").onclick = () => { gray.pick.clear(); grayThumbs(); };
+$("#graycancel").onclick = () => graydlg.close();
+$("#grayok").onclick = e => {
+  e.preventDefault();
+  if (!gray.pick.size) return toast(t("Seleziona le pagine"));
+  push({ op: "gray", pages: ranges(gray.pick), at: 1, count: 1 });
+  graydlg.close(); imp.selected.clear(); changed();
+};
 const GRIDS = ["#thumbs", "#sortgrid"]; // pannello laterale e finestra "Ordina pagine"
 function tile(png, n) {
   const d = h("figure", { className: imp.selected.has(n) ? "on" : "" },

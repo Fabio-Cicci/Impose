@@ -54,8 +54,7 @@
         <button id="sortopen" class="primary">Ordina pagine…</button>
         <div class="tools">
           <button data-op="delete" title="Elimina le pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg> Elimina</button>
-          <button data-op="gray" title="Trasforma le pagine indicate da colore a bianco e nero (scala di grigi)"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg> Bianco e nero</button>
-          <button data-op="keep" title="Tiene solo le pagine indicate"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Estrai</button>
+            <button data-op="keep" title="Tiene solo le pagine indicate"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Estrai</button>
           <button data-op="move" title="Sposta le pagine prima della posizione indicata"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6"/></svg> Sposta in</button>
           <button data-op="reverse" title="Inverte la sequenza delle pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg> Inverti sequenza pagine</button>
         </div>
@@ -75,6 +74,7 @@
         <button id="halveopen" title="Divide ogni pagina in due pagine"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18" stroke-dasharray="3 2"/></svg> Dividi pagine…</button>
         <button id="joinopen" title="Affianca le pagine a due a due su un'unica pagina"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/></svg> Unisci 2 pagine…</button>
         <button id="bookopen" title="Da un file già imposto torna alle pagine singole"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8v14H3zM13 5h8v14h-8z"/></svg> Annulla booklet…</button>
+        <button id="grayopen" title="Trasforma le pagine scelte da colore a bianco e nero (scala di grigi)"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg> Bianco e nero…</button>
         <details id="dupbox"><summary>Duplica pagine <span class="sumfield"><input id="dupcount" type="number" min="1" max="1000" value="1" title="Numero copie" aria-label="Numero copie"> copie</span></summary>
           <label>Pagine <input id="duppages" placeholder="numero · 1,2,5 · 1-7,9-12 · pari · dispari"></label>
           <label class="flag"><input type="radio" name="dupmode" value="collate" checked> Fascicolato (111, 222, 333…)</label>
@@ -239,6 +239,14 @@
   <p></p><input autocomplete="off">
   <div class="row end"><button value="ok" class="primary">OK</button><button value="no" formnovalidate>Annulla</button></div>
 </form></dialog>
+<dialog id="graydlg" class="wide">
+  <h2>Bianco e nero</h2>
+  <p class="hint">Clic su una pagina per selezionarla: compare il flag in basso a destra. Clic sul flag per deselezionarla. Poi premi «Bianco e nero».</p>
+  <div class="row"><button id="grayprev">◀</button><span id="grayrange"></span><button id="graynext">▶</button></div>
+  <div class="dlg-tools"><button id="grayall" type="button">Seleziona tutte</button><button id="graynone" type="button">Deseleziona tutte</button></div>
+  <div id="graygrid"></div>
+  <div class="dlg-f"><button id="graycancel">Annulla</button><button id="grayok" class="primary">Bianco e nero</button></div>
+</dialog>
 <dialog id="sortdlg" class="wide">
   <h2>Ordina pagine</h2>
   <div class="dlg-tools">
