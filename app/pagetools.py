@@ -157,6 +157,7 @@ def pages_info(path: Path) -> dict:
                 if n >= MAX_ROWS:
                     break
             total = len(pdf.pages)
+            repaired = bool(pdf.get_warnings())  # qpdf ha ricostruito la struttura del file
             intents = []
             for oi in pdf.Root.get("/OutputIntents", []):
                 try:
@@ -169,7 +170,7 @@ def pages_info(path: Path) -> dict:
     except Exception as e:
         raise RenderError("PDF illeggibile o protetto") from e
     sizes = {(r["w"], r["h"]) for r in rows}
-    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
+    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "repaired": repaired, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
 
 
 # ---- annulla booklet -------------------------------------------------------------------------

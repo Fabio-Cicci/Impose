@@ -301,6 +301,7 @@ const T = {
   "Espandi / comprimi la cronologia": ["Expand / collapse history", "Expandir / contraer el historial", "Expandir / recolher o histórico", "Verlauf ein-/ausklappen"],
   "sostituito": ["replaced", "sustituido", "substituído", "ersetzt"],
   "Font sostituiti": ["Replaced fonts", "Fuentes sustituidas", "Fontes substituídas", "Ersetzte Schriften"],
+  "File danneggiato: struttura ricostruita in apertura, controlla il risultato": ["Damaged file: structure rebuilt on open, check the result", "Archivo dañado: estructura reconstruida al abrir, revisa el resultado", "Arquivo danificado: estrutura reconstruída ao abrir, confira o resultado", "Beschädigte Datei: Struktur beim Öffnen rekonstruiert, Ergebnis prüfen"],
   "Profili incorporati": ["Embedded profiles", "Perfiles incorporados", "Perfis incorporados", "Eingebettete Profile"],
   "Compatibilità RIP datati": ["Legacy RIP compatibility", "Compatibilidad con RIP antiguos", "Compatibilidade com RIP antigos", "Kompatibilität mit alten RIPs"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],

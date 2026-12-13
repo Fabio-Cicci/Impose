@@ -757,3 +757,17 @@ def test_save_options_and_validity(tmp_path, legacy):
         assert (b"/ObjStm" in (tmp_path / "o.pdf").read_bytes()) is (not legacy)
         assert tuple(map(int, str(out.pdf_version).split("."))) >= (1, 4)
     assert len(pypdfium2.PdfDocument(str(tmp_path / "o.pdf"))) == 1  # si apre e si disegna con un secondo motore
+
+
+def test_damaged_pdf_is_recovered_and_flagged(tmp_path):
+    from app.pagetools import pages_info
+    src = make_pdf(tmp_path / "t.pdf", 3)
+    raw = src.read_bytes()
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(raw[:raw.rindex(b"startxref")])  # coda (xref) troncata
+    info = pages_info(bad)
+    assert info["total"] == 3 and info["repaired"] is True
+    assert pages_info(src)["repaired"] is False
+    impose(bad, tmp_path / "o.pdf", Impose(mode="none"))
+    with pdfplumber.open(tmp_path / "o.pdf") as p:
+        assert "FONDO1" in p.pages[0].extract_text()
