@@ -74,6 +74,7 @@ class Overlay(BaseModel):
 
 class Content(BaseModel):
     ops: list[Op] = Field([], max_length=500)
+    legacy_pdf: bool = False  # compatibilità RIP datati: PDF senza object stream
     bleed: float = Field(0, ge=0, le=20)  # mm
     bleed_mode: Literal["existing", "mirror", "scale"] = "existing"
     trim_left: float = Field(0, ge=-200, le=500)  # positivo = rifila, negativo = allarga
@@ -276,6 +277,11 @@ class Builder:
             except Exception as e:
                 raise RenderError("PDF illeggibile o non trovato") from e
         return self.docs[key]
+
+    def version(self) -> str:
+        """Versione PDF più alta tra i file usati (almeno 1.4: il foglio usa gruppi di trasparenza)."""
+        v = [str(d.pdf_version) for d in self.docs.values()] + ["1.4"]
+        return max(v, key=lambda x: tuple(int(n) for n in x.split(".")))
 
     def page_list(self, key: str) -> list:
         if key not in self.lists:

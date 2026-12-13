@@ -302,6 +302,7 @@ const T = {
   "sostituito": ["replaced", "sustituido", "substituído", "ersetzt"],
   "Font sostituiti": ["Replaced fonts", "Fuentes sustituidas", "Fontes substituídas", "Ersetzte Schriften"],
   "Profili incorporati": ["Embedded profiles", "Perfiles incorporados", "Perfis incorporados", "Eingebettete Profile"],
+  "Compatibilità RIP datati": ["Legacy RIP compatibility", "Compatibilidad con RIP antiguos", "Compatibilidade com RIP antigos", "Kompatibilität mit alten RIPs"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],

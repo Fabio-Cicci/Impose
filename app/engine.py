@@ -240,3 +240,11 @@ def check_pdf(path: Path) -> list[dict]:
     return out
 
 
+
+
+def save_pdf(pdf, dst, legacy: bool = False, min_version: str = "1.4") -> None:
+    """Salvataggio finale: flussi compressi e object stream (file più piccoli, apertura più rapida).
+    legacy = compatibilità con RIP datati: niente object stream, PDF 1.4 (trasparenza nativa)."""
+    from pikepdf import ObjectStreamMode
+    pdf.save(dst, min_version=min_version, compress_streams=True, recompress_flate=False,
+             object_stream_mode=ObjectStreamMode.disable if legacy else ObjectStreamMode.generate)

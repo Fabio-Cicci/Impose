@@ -746,3 +746,14 @@ def test_hidden_layers_removed_and_group_kept(tmp_path):
         assert form.Group.CS == Name.DeviceCMYK
         data = form.Resources.XObject["/S"].read_bytes()  # il form del file sorgente dentro la cella
         assert b"1 0 0 rg" not in data and b"0 g" in data  # livello spento tolto, livello acceso intatto
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_save_options_and_validity(tmp_path, legacy):
+    import pypdfium2
+    impose(layered_pdf(tmp_path / "l.pdf"), tmp_path / "o.pdf", Impose(mode="nup", legacy_pdf=legacy))
+    with Pdf.open(tmp_path / "o.pdf") as out:
+        assert out.get_warnings() == []  # struttura integra
+        assert (b"/ObjStm" in (tmp_path / "o.pdf").read_bytes()) is (not legacy)
+        assert tuple(map(int, str(out.pdf_version).split("."))) >= (1, 4)
+    assert len(pypdfium2.PdfDocument(str(tmp_path / "o.pdf"))) == 1  # si apre e si disegna con un secondo motore

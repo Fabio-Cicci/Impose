@@ -53,7 +53,7 @@ function params() {
   for (const n of ["sheet_w", "sheet_h", "cols", "rows", "gap", "signature", "creep", "overlap", "margin", "bleed",
     "mark_length", "mark_width", "mark_offset",
     "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
-  for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center"]) p[n] = form.elements[n].checked;
+  for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center", "legacy_pdf"]) p[n] = form.elements[n].checked;
   p.sheet_auto = val("preset") === AUTO;
   if (imp.gapsX) p.gaps_x = imp.gapsX;
   if (imp.gapsY) p.gaps_y = imp.gapsY;

@@ -5,7 +5,7 @@ from typing import Literal
 from pikepdf import Array, Dictionary, Name, Pdf
 from pydantic import Field
 
-from .engine import MM, RenderError
+from .engine import MM, RenderError, save_pdf
 from .pages import Builder, Content
 
 
@@ -301,6 +301,6 @@ def impose(resolve, dst: Path, o: Impose, progress=lambda done: None):
             job.add_side(n)
             if n % 100 == 0:
                 progress(min(job.total, (n + 1) * job.total // count))
-        job.out.save(dst)
+        save_pdf(job.out, dst, o.legacy_pdf, job.b.version())
     finally:
         job.close()

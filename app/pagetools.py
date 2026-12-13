@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pikepdf import Array, Dictionary, Name, Pdf
 
-from .engine import MM, RenderError
+from .engine import MM, RenderError, save_pdf
 from .impose import Impose, plan
 from .pagefix import tint_cmyk
 from .pages import parse_pages
@@ -281,7 +281,7 @@ def undo_booklet(src: Path, dst: Path, kind: str, signature: int = 0, margin: fl
             page.obj.Resources = Dictionary(XObject=Dictionary({"/F": form}))
             page.obj.Contents = out.make_stream(f"q 1 0 0 1 {-box[0]:.4f} {-box[1]:.4f} cm /F Do Q".encode())
             count += 1
-        out.save(dst)
+        save_pdf(out, dst)
     return count
 
 
@@ -326,7 +326,7 @@ def halve_pages(src: Path, dst: Path, direction: str = "vertical", margin: float
                 page.obj.Resources = Dictionary(XObject=Dictionary({"/F": clip}))
                 page.obj.Contents = out.make_stream(f"q 1 0 0 1 {-box[0]:.4f} {-box[1]:.4f} cm /F Do Q".encode())
                 count += 1
-        out.save(dst)
+        save_pdf(out, dst)
     return count
 
 
@@ -367,7 +367,7 @@ def join_pages(src: Path, dst: Path, direction: str = "h", pages: str = "") -> i
             page.obj.Contents = out.make_stream(
                 f"q 1 0 0 1 {ax - a[0]:.4f} {ay - a[1]:.4f} cm /A Do Q q 1 0 0 1 {bx - b[0]:.4f} {by - b[1]:.4f} cm /B Do Q".encode())
             made += 1
-        out.save(dst)
+        save_pdf(out, dst)
     return made
 
 
@@ -400,4 +400,4 @@ def write_parts(src: Path, parts: list[list[int]], dsts: list[Path]) -> None:
             with Pdf.new() as out:
                 for i in idx:
                     out.pages.append(pdf.pages[i])
-                out.save(dst)
+                save_pdf(out, dst)
