@@ -4,7 +4,7 @@ import zipfile
 
 import pdfplumber
 import pytest
-from pikepdf import Array, Encryption, Name, Pdf
+from pikepdf import Array, Dictionary, Encryption, Name, Pdf
 from openpyxl import Workbook
 from PIL import Image
 from reportlab.pdfgen import canvas
@@ -721,3 +721,28 @@ def test_sheet_auto(tmp_path):
     assert [round(v, 1) for v in g["sheet"]] == [186, 116]
     g = _geo(tmp_path, pages=4, mode="step_repeat", cols=2, rows=2, sheet_auto=True, bleed=3, gap=3)
     assert [round(v, 1) for v in g["sheet"]] == [189, 119]
+
+
+def layered_pdf(path):
+    """Pagina con livello nascosto (rosso), livello visibile (nero) e gruppo di trasparenza CMYK."""
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(200, 100))
+    off = pdf.make_indirect(Dictionary(Type=Name.OCG, Name="nascosto"))
+    on = pdf.make_indirect(Dictionary(Type=Name.OCG, Name="visibile"))
+    pdf.Root.OCProperties = Dictionary(OCGs=Array([off, on]), D=Dictionary(OFF=Array([off]), Order=Array([off, on])))
+    page.obj.Resources = Dictionary(Properties=Dictionary(L0=off, L1=on))
+    page.obj.Contents = pdf.make_stream(b"/OC /L0 BDC 1 0 0 rg 0 0 100 100 re f EMC /OC /L1 BDC 0 g 100 0 100 100 re f EMC")
+    page.obj.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceCMYK, I=True)
+    pdf.save(path)
+    return path
+
+
+def test_hidden_layers_removed_and_group_kept(tmp_path):
+    impose(layered_pdf(tmp_path / "l.pdf"), tmp_path / "o.pdf", Impose(mode="none"))
+    with Pdf.open(tmp_path / "o.pdf") as out:
+        page = out.pages[0]
+        assert page.obj.Group.S == Name.Transparency and page.obj.Group.CS == Name.DeviceCMYK
+        form = next(iter(page.Resources.XObject.values()))
+        assert form.Group.CS == Name.DeviceCMYK
+        data = form.Resources.XObject["/S"].read_bytes()  # il form del file sorgente dentro la cella
+        assert b"1 0 0 rg" not in data and b"0 g" in data  # livello spento tolto, livello acceso intatto

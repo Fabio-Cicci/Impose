@@ -12,6 +12,7 @@ from reportlab.pdfgen import canvas
 
 from . import engine
 from .engine import MM, RenderError, _font
+from .layers import flatten_page, hidden_groups, page_group
 from .pagefix import Fixer
 
 MAX_PAGES = 20_000
@@ -260,6 +261,9 @@ class Builder:
         self.targets = {id(r): set(parse_pages(r.pages, n))
                         for r in [*content.stamps, *content.masks, *content.overlays]}
         self.blank_size = None
+        self.off: dict[str, set] = {}  # livelli spenti in stampa, per documento
+        self.has_group, self.group_cs = False, None  # gruppo da dichiarare sul foglio
+        self.groups: dict = {}  # (doc, pagina) -> gruppo di trasparenza originale
         self.warnings: set[str] = set()
         self.fixer = Fixer(out, self.warnings.add, lambda n: engine.fonts().get(n))
 
@@ -291,10 +295,16 @@ class Builder:
             p = pages[index]
             media = [float(v) for v in p.mediabox]
             trim = [float(v) for v in p.trimbox]
+            if doc not in self.off:
+                self.off[doc] = hidden_groups(pdf)
+            flatten_page(p, self.off[doc])
             form = p.as_form_xobject()
             if "/Matrix" in form:
                 del form["/Matrix"]
             form.BBox = Array(media)
+            if (g := page_group(p)) is not None:  # il gruppo di pagina (spazio di fusione, isolato, knockout) resta quello del file
+                form.Group = pdf.make_indirect(g) if not g.is_indirect else g
+                self.groups[doc, index] = g.get("/CS")  # None = senza spazio dichiarato
             xobj = self.out.copy_foreign(pdf.make_indirect(form))
             if edits:
                 xobj = self.fixer.apply(xobj, edits)
@@ -443,6 +453,14 @@ class Builder:
         stream.Resources = Dictionary(XObject=Dictionary({k: v for k, v in xo.items()}))
         if ref and ref.gray:
             stream.Resources.ExtGState = Dictionary(GSgray=Dictionary(Type=Name.ExtGState, BM=Name.Saturation))
+        grouped = bool(ref) and (ref.doc, ref.index) in self.groups
+        gcs = self.groups.get((ref.doc, ref.index)) if grouped else None
+        if grouped or (ref and ref.gray):  # la cella è un gruppo isolato nello spazio di fusione della pagina
             stream.Group = Dictionary(S=Name.Transparency, I=True, K=False)
+            if gcs is not None:
+                cs = self.out.copy_foreign(gcs) if gcs.is_indirect else gcs
+                stream.Group.CS = cs
+                self.group_cs = self.group_cs if self.group_cs is not None else cs
+            self.has_group = True
         self.cache[i] = Cell(stream, w, h, sides, short)
         return self.cache[i]

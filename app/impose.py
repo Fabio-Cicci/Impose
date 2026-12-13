@@ -260,6 +260,10 @@ class Layout:
         page = self.out.add_blank_page(page_size=(sw, sh))
         page.obj.Resources = Dictionary(XObject=Dictionary(xo))
         page.obj.Contents = self.out.make_stream("\n".join(ops).encode())
+        if self.b.has_group:  # il foglio dichiara la trasparenza e lo spazio di fusione dei file: stesso risultato su ogni RIP
+            page.obj.Group = Dictionary(S=Name.Transparency, I=False, K=False)
+            if self.b.group_cs is not None:
+                page.obj.Group.CS = self.b.group_cs
         if trim:
             page.obj[Name.TrimBox] = Array(trim)
             page.obj[Name.BleedBox] = Array([trim[0] - outer, trim[1] - outer, trim[2] + outer, trim[3] + outer])
