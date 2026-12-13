@@ -271,12 +271,22 @@ class Builder:
     def doc(self, key: str) -> Pdf:
         if key not in self.docs:
             try:
-                self.docs[key] = Pdf.open(self.resolve(key))
+                pdf = Pdf.open(self.resolve(key))
+                pdf.flatten_annotations("print")  # note e campi stampabili entrano nel contenuto: il foglio non ha annotazioni
+                self.docs[key] = pdf
             except RenderError:
                 raise
             except Exception as e:
                 raise RenderError("PDF illeggibile o non trovato") from e
         return self.docs[key]
+
+    def finish(self) -> None:
+        """Riporta sul file finale l'intento di stampa (OutputIntent) del documento principale, o del primo che lo ha."""
+        for key in sorted(self.docs, key=lambda k: k != ""):
+            intents = self.docs[key].Root.get("/OutputIntents")
+            if intents is not None and len(intents):
+                self.out.Root.OutputIntents = self.out.copy_foreign(self.docs[key].make_indirect(intents))
+                return
 
     def version(self) -> str:
         """Versione PDF più alta tra i file usati (almeno 1.4: il foglio usa gruppi di trasparenza)."""

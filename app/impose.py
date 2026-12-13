@@ -301,6 +301,7 @@ def impose(resolve, dst: Path, o: Impose, progress=lambda done: None):
             job.add_side(n)
             if n % 100 == 0:
                 progress(min(job.total, (n + 1) * job.total // count))
+        job.b.finish()
         save_pdf(job.out, dst, o.legacy_pdf, job.b.version())
     finally:
         job.close()

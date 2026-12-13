@@ -771,3 +771,43 @@ def test_damaged_pdf_is_recovered_and_flagged(tmp_path):
     impose(bad, tmp_path / "o.pdf", Impose(mode="none"))
     with pdfplumber.open(tmp_path / "o.pdf") as p:
         assert "FONDO1" in p.pages[0].extract_text()
+
+
+def test_annotations_flattened_and_output_intent_kept(tmp_path):
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(200, 100))
+    ap = pdf.make_stream(b"1 0 0 rg 0 0 50 50 re f")
+    ap.Type, ap.Subtype, ap.BBox = Name.XObject, Name.Form, Array([0, 0, 50, 50])
+    shown = Dictionary(Type=Name.Annot, Subtype=Name.Square, Rect=Array([10, 10, 60, 60]), F=4, AP=Dictionary(N=ap))
+    hidden = Dictionary(Type=Name.Annot, Subtype=Name.Square, Rect=Array([100, 10, 150, 60]), F=2, AP=Dictionary(N=ap))
+    page.obj.Annots = Array([pdf.make_indirect(shown), pdf.make_indirect(hidden)])
+    prof = pdf.make_stream(b"ICC")
+    pdf.Root.OutputIntents = Array([pdf.make_indirect(Dictionary(Type=Name.OutputIntent, S=Name("/GTS_PDFX"),
+                                                              OutputConditionIdentifier="FOGRA39", DestOutputProfile=prof))])
+    pdf.save(tmp_path / "a.pdf")
+    impose(tmp_path / "a.pdf", tmp_path / "o.pdf", Impose(mode="none"))
+    with Pdf.open(tmp_path / "o.pdf") as out:
+        assert "/Annots" not in out.pages[0].obj
+        assert str(out.Root.OutputIntents[0].OutputConditionIdentifier) == "FOGRA39"
+        cell = next(iter(out.pages[0].Resources.XObject.values())).Resources.XObject["/S"]
+        assert cell.read_bytes().count(b" Do") == 1  # solo l'annotazione stampabile è nel contenuto
+
+
+def test_overprint_state_preserved(tmp_path):
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(200, 100))
+    gs = Dictionary(Type=Name.ExtGState, OP=True, op=True, OPM=1)
+    page.obj.Resources = Dictionary(ExtGState=Dictionary(GS0=pdf.make_indirect(gs)))
+    page.obj.Contents = pdf.make_stream(b"/GS0 gs 0 0 0 1 k 0 0 100 100 re f")
+    pdf.save(tmp_path / "o.pdf")
+    for kw in ({}, {"bleed": 3, "bleed_mode": "mirror"}, {"mode": "nup", "cols": 2, "rows": 1}):
+        impose(tmp_path / "o.pdf", tmp_path / "r.pdf", Impose(**kw))
+        with Pdf.open(tmp_path / "r.pdf") as out:
+            def find(x, depth=0):
+                for f in x.Resources.XObject.values():
+                    if "/ExtGState" in f.get("/Resources", {}):
+                        g = f.Resources.ExtGState.GS0
+                        return bool(g.OP) and bool(g.op) and int(g.OPM) == 1
+                    if depth < 4 and (r := find(f, depth + 1)) is not None:
+                        return r
+            assert find(out.pages[0]) is True, kw
