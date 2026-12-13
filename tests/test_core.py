@@ -811,3 +811,19 @@ def test_overprint_state_preserved(tmp_path):
                     if depth < 4 and (r := find(f, depth + 1)) is not None:
                         return r
             assert find(out.pages[0]) is True, kw
+
+
+def test_preview_cache_hits_and_invalidates(tmp_path):
+    from app import main
+    main._cache.clear()
+    pdf = make_pdf(tmp_path / "t.pdf", 2)
+    params, calls = Impose(), []
+    build = lambda: calls.append(1) or {"png": "x" * 10}
+    b = {"side": 1}
+    main.memo("p", b, params, lambda i: pdf, build)
+    main.memo("p", b, params, lambda i: pdf, build)
+    assert len(calls) == 1  # seconda richiesta dalla cache
+    main.memo("p", {"side": 2}, params, lambda i: pdf, build)
+    pdf.write_bytes(pdf.read_bytes() + b"\n")  # file cambiato
+    main.memo("p", b, params, lambda i: pdf, build)
+    assert len(calls) == 3

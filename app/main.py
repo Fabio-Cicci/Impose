@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 import uuid
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from functools import wraps
 from pathlib import Path
 
@@ -522,6 +522,31 @@ async def guarded(fn):
 
 b64 = lambda png: base64.b64encode(png).decode()
 
+_cache: "OrderedDict[str, tuple[dict, int]]" = OrderedDict()
+_cache_lock = threading.Lock()
+CACHE_BYTES = 64 << 20
+
+
+def memo(name: str, b: dict, params, resolve, build) -> dict:
+    """Anteprime già calcolate: stessa richiesta e stessi file (data di modifica) = stessa risposta, senza rifare il lavoro."""
+    ids = {"", *(o.input_id for o in params.ops if o.op == "insert"), *(o.input_id for o in params.overlays)}
+    try:
+        stamp = [(i, resolve(i).stat().st_mtime_ns) for i in sorted(ids)]
+    except OSError:
+        return build()
+    key = f"{name}|{json.dumps(b, sort_keys=True, default=str)}|{stamp}|{engine._dirs_signature()}"
+    with _cache_lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return _cache[key][0]
+    out = build()
+    size = sum(len(v) for v in out.values() if isinstance(v, str)) + sum(len(t) for t in out.get("thumbs", []))
+    with _cache_lock:
+        _cache[key] = (out, size)
+        while len(_cache) > 1 and sum(v[1] for v in _cache.values()) > CACHE_BYTES:
+            _cache.popitem(last=False)
+    return out
+
 
 @private
 async def impose_preview(request):
@@ -544,7 +569,7 @@ async def impose_preview(request):
         finally:
             job.close()
 
-    return JSONResponse(await guarded(run))
+    return JSONResponse(await guarded(lambda: memo("preview", b, params, resolve, run)))
 
 
 @private
@@ -571,7 +596,7 @@ async def impose_thumbs(request):
         finally:
             job.close()
 
-    return JSONResponse(await guarded(run))
+    return JSONResponse(await guarded(lambda: memo("thumbs", b, params, resolve, run)))
 
 
 @private
@@ -597,7 +622,7 @@ async def impose_sides(request):
         finally:
             job.close()
 
-    return JSONResponse(await guarded(run))
+    return JSONResponse(await guarded(lambda: memo("sides", b, params, resolve, run)))
 
 
 @private
