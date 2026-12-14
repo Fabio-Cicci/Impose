@@ -177,6 +177,7 @@ $("#monopen").onclick = async () => {
   if (missing.size) $("#monsum").append(h("br"), h("span", { className: "mon-bad" }, `${t("Font non incorporati")}: ${[...missing].slice(0, 8).join(", ")}${missing.size > 8 ? "…" : ""}`));
   const sub = [...new Set(r.rows.flatMap(x => x.fonts.map(f => swapped(x.n, f.name)).filter(Boolean)))];
   if (sub.length) $("#monsum").append(h("br"), h("span", { className: "mon-swap" }, `${t("Font sostituiti")}: ${sub.map(o => `${o.from_name} → ${o.to_name}`).join(", ")}`));
+  for (const b of r.boxes || []) $("#monsum").append(h("br"), h("span", { className: "mon-bad" }, `${t(b.issue)}: ${b.count} ${t("pagine")} (${b.pages.join(", ")}${b.count > b.pages.length ? "…" : ""})`));
   if (r.repaired) $("#monsum").append(h("br"), h("span", { className: "mon-bad" }, t("File danneggiato: struttura ricostruita in apertura, controlla il risultato")));
   if (r.intents?.length) $("#monsum").append(h("br"), h("span", {}, `${t("Profili incorporati")}: ${r.intents.join(", ")}`));
   const head = h("tr", {}, ...["Pag.", "Rifilo", "Pagina intera", "Abbondanza (sx · alto · dx · basso)", "Box", "Rot.", "CMYK", "RGB", "Font", "Tinte piatte", "Profili colore"].map(x => h("th", {}, t(x))));

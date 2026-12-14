@@ -135,6 +135,45 @@ def page_analysis(page) -> dict:
             "spots": spots, "spot_cmyk": {n: found["spot_cmyk"].get(n) for n in spots}, "profiles": sorted(found["profiles"])}
 
 
+BOX_TOL = 0.5  # pt: sotto questa soglia gli scarti sono arrotondamenti dell'esportazione
+
+BOX_ISSUES = {
+    "trim_missing": "TrimBox assente: si usa la CropBox come rifilo",
+    "trim_outside_media": "TrimBox fuori dalla pagina (MediaBox)",
+    "trim_outside_bleed": "TrimBox fuori dalla BleedBox",
+    "bleed_outside_media": "BleedBox fuori dalla pagina (MediaBox)",
+    "crop_outside_media": "CropBox fuori dalla MediaBox",
+    "empty_box": "Box con area nulla o negativa",
+}
+
+
+def box_issues(p) -> list[str]:
+    """Incoerenze tra MediaBox, CropBox, BleedBox e TrimBox di una pagina (codici di BOX_ISSUES)."""
+    out = []
+    media = [float(v) for v in p.mediabox]
+    crop = [float(v) for v in p.cropbox]
+    trim = [float(v) for v in p.trimbox]
+    boxes = {"media": media, "crop": crop, "trim": trim}
+    has_bleed = "/BleedBox" in p.obj
+    if has_bleed:
+        boxes["bleed"] = [float(v) for v in p.bleedbox]
+    if any(b[2] - b[0] <= 0 or b[3] - b[1] <= 0 for b in boxes.values()):
+        return ["empty_box"]
+    inside = lambda a, b: a[0] >= b[0] - BOX_TOL and a[1] >= b[1] - BOX_TOL and a[2] <= b[2] + BOX_TOL and a[3] <= b[3] + BOX_TOL
+    if "/TrimBox" not in p.obj:
+        out.append("trim_missing")
+    if not inside(crop, media):
+        out.append("crop_outside_media")
+    if not inside(trim, media):
+        out.append("trim_outside_media")
+    if has_bleed:
+        if not inside(boxes["bleed"], media):
+            out.append("bleed_outside_media")
+        if not inside(trim, boxes["bleed"]):
+            out.append("trim_outside_bleed")
+    return out
+
+
 def pages_info(path: Path) -> dict:
     """Per ogni pagina: formato di rifilo, pagina intera, abbondanza sui 4 lati e rotazione (mm)."""
     try:
@@ -157,6 +196,13 @@ def pages_info(path: Path) -> dict:
                 if n >= MAX_ROWS:
                     break
             total = len(pdf.pages)
+            found: dict[str, list[int]] = {}
+            for n, p in enumerate(pdf.pages, 1):  # controllo leggero: su tutte le pagine, non solo sulle prime
+                for code in box_issues(p):
+                    found.setdefault(code, []).append(n)
+            if len(found.get("trim_missing", [])) == total:  # nessuna pagina ha TrimBox: file non preparato, non un'incoerenza
+                del found["trim_missing"]
+            boxes = [{"issue": BOX_ISSUES[c], "count": len(v), "pages": v[:8]} for c, v in found.items()]
             repaired = bool(pdf.get_warnings())  # qpdf ha ricostruito la struttura del file
             intents = []
             for oi in pdf.Root.get("/OutputIntents", []):
@@ -170,7 +216,7 @@ def pages_info(path: Path) -> dict:
     except Exception as e:
         raise RenderError("PDF illeggibile o protetto") from e
     sizes = {(r["w"], r["h"]) for r in rows}
-    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "repaired": repaired, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
+    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "repaired": repaired, "boxes": boxes, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
 
 
 # ---- annulla booklet -------------------------------------------------------------------------

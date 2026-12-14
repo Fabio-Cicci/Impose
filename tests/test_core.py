@@ -913,3 +913,21 @@ def test_proof_needs_cmyk_profile(tmp_path):
         with pytest.raises(engine.RenderError):
             apply(pdf, Proof(mode="proof"))  # niente profilo né OutputIntent
         assert apply(pdf, Proof(mode="off")) == set()
+
+
+def test_box_consistency_report(tmp_path):
+    from app.pagetools import pages_info
+    pdf = Pdf.new()
+    for _ in range(4):
+        pdf.add_blank_page(page_size=(200, 100))
+    p0, p1, p2, p3 = pdf.pages
+    p0.obj.TrimBox = Array([10, 10, 190, 90]); p0.obj.BleedBox = Array([5, 5, 195, 95])  # coerente
+    p1.obj.TrimBox = Array([10, 10, 190, 90]); p1.obj.BleedBox = Array([20, 20, 180, 80])  # trim fuori dalla bleed
+    p2.obj.TrimBox = Array([-10, 0, 200, 100])  # trim fuori dalla pagina
+    # p3: nessun TrimBox
+    pdf.save(tmp_path / "b.pdf")
+    got = {b["issue"]: b["pages"] for b in pages_info(tmp_path / "b.pdf")["boxes"]}
+    assert got["TrimBox fuori dalla BleedBox"] == [2]
+    assert got["TrimBox fuori dalla pagina (MediaBox)"] == [3]
+    assert got["TrimBox assente: si usa la CropBox come rifilo"] == [4]
+    assert all(1 not in v for v in got.values())
