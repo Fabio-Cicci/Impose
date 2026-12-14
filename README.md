@@ -17,6 +17,7 @@ Versione in `VERSION`; il numero di build è il conteggio dei commit. La CI (`.g
 - Font caricati dal titolare (solo .ttf, licenza che consente l'incorporamento) sono condivisi da tutta l'installazione, non per tenant: usare solo font di cui si possiede la licenza. Inclusi Arimo, Tinos, Cousine, Gelasio, EB Garamond, Carlito e Caladea (SIL OFL 1.1 o equivalente, metriche compatibili con Arial/Times/Courier/Georgia/Garamond/Calibri/Cambria), più i font Adobe Source Sans, Serif e Code Pro (SIL OFL 1.1, cartella `fonts-ofl/`). Gli Adobe Fonts del Creative Cloud non sono inclusi: la loro licenza non ne consente l'uso sul server.
 - Mancano imposizione manuale, assistente di riordino, inserimenti condizionali, generazione di PDF/X conformi.
 - Prova colore (solo anteprima, mai nel file generato): Little CMS via Pillow con un profilo CMYK caricato dall'utente o l'OutputIntent del documento; nessun profilo di stampa è incluso (licenze FOGRA/SWOP proprie). Modo «Separazioni»: un inchiostro alla volta (C, M, Y, K o tinta piatta). La sovrastampa è simulata con fusione Multiply (approssimazione); sfumature (shading) e immagini inline non vengono convertite; immagini Indexed/Lab restano com'erano.
+- Monitor: controlli di prestampa in stile PDF/X (OutputIntent, RGB, trasparenze, livelli, coerenza dei box, inchiostri) a titolo informativo: l'app non genera né certifica PDF/X, e non esiste un validatore libero completo.
 - Le sequenze salvate restano nel browser.
 
 ## Test

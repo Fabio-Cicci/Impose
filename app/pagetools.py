@@ -135,6 +135,56 @@ def page_analysis(page) -> dict:
             "spots": spots, "spot_cmyk": {n: found["spot_cmyk"].get(n) for n in spots}, "profiles": sorted(found["profiles"])}
 
 
+def _has_transparency(res, seen, depth=0) -> bool:
+    if res is None or depth > 4:
+        return False
+    for gs in (res.get("/ExtGState") or {}).values():
+        try:
+            if float(gs.get("/CA", 1)) < 1 or float(gs.get("/ca", 1)) < 1 or gs.get("/SMask", "/None") != "/None" \
+                    or gs.get("/BM", "/Normal") not in ("/Normal", "/Compatible"):
+                return True
+        except Exception:
+            continue
+    for xo in (res.get("/XObject") or {}).values():
+        try:
+            if xo.objgen in seen:
+                continue
+            seen.add(xo.objgen)
+            if "/SMask" in xo or (xo.get("/Subtype") == "/Form" and (
+                    xo.get("/Group", {}).get("/S") == "/Transparency" or _has_transparency(xo.get("/Resources"), seen, depth + 1))):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def prepress(pdf, rows) -> list[dict]:
+    """Controlli pratici di prestampa (stile PDF/X), senza dichiarare né garantire la conformità."""
+    out = []
+
+    def add(level, text):
+        out.append({"level": level, "text": text})
+
+    declared = str(pdf.docinfo.get("/GTS_PDFXVersion", "")) if hasattr(pdf, "docinfo") else ""
+    if declared:
+        add("info", f"Dichiara {declared}: la conformità non è verificata")
+    if not len(pdf.Root.get("/OutputIntents", [])):
+        add("warn", "Nessun OutputIntent (condizione di stampa)")
+    if any(r["rgb"] for r in rows):
+        add("warn", "Contiene colori RGB")
+    seen: set = set()
+    pages = list(pdf.pages)[:MAX_ROWS]
+    if any(p.obj.get("/Group", {}).get("/S") == "/Transparency" or _has_transparency(p.obj.get("/Resources"), seen) for p in pages):
+        add("warn", "Usa trasparenze (ammesse solo da PDF/X-4)")
+    if "/OCProperties" in pdf.Root:
+        add("info", "Contiene livelli: quelli spenti in stampa vengono rimossi dall'impose")
+    inks = ["CMYK"] if any(r["cmyk"] for r in rows) else []
+    spots = sorted({s for r in rows for s in r["spots"]})
+    if inks or spots:
+        add("info", "Inchiostri: " + " ".join(inks + spots))
+    return out
+
+
 BOX_TOL = 0.5  # pt: sotto questa soglia gli scarti sono arrotondamenti dell'esportazione
 
 BOX_ISSUES = {
@@ -203,6 +253,7 @@ def pages_info(path: Path) -> dict:
             if len(found.get("trim_missing", [])) == total:  # nessuna pagina ha TrimBox: file non preparato, non un'incoerenza
                 del found["trim_missing"]
             boxes = [{"issue": BOX_ISSUES[c], "count": len(v), "pages": v[:8]} for c, v in found.items()]
+            check = prepress(pdf, rows)
             repaired = bool(pdf.get_warnings())  # qpdf ha ricostruito la struttura del file
             intents = []
             for oi in pdf.Root.get("/OutputIntents", []):
@@ -216,7 +267,7 @@ def pages_info(path: Path) -> dict:
     except Exception as e:
         raise RenderError("PDF illeggibile o protetto") from e
     sizes = {(r["w"], r["h"]) for r in rows}
-    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "repaired": repaired, "boxes": boxes, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
+    return {"total": total, "rows": rows, "shown": len(rows), "intents": intents, "repaired": repaired, "boxes": boxes, "prepress": check, "mixed": len(sizes) > 1, "formats": sorted(sizes)[:12]}
 
 
 # ---- annulla booklet -------------------------------------------------------------------------

@@ -931,3 +931,20 @@ def test_box_consistency_report(tmp_path):
     assert got["TrimBox fuori dalla pagina (MediaBox)"] == [3]
     assert got["TrimBox assente: si usa la CropBox come rifilo"] == [4]
     assert all(1 not in v for v in got.values())
+
+
+def test_prepress_report(tmp_path):
+    from app.pagetools import pages_info
+    got = lambda p: {x["text"] for x in pages_info(p)["prepress"]}
+    plain = got(make_pdf(tmp_path / "t.pdf"))
+    assert "Nessun OutputIntent (condizione di stampa)" in plain and not any("trasparenze" in t for t in plain)
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(100, 100))
+    page.obj.Resources = Dictionary(ExtGState=Dictionary(G=Dictionary(ca=0.5)))
+    page.obj.Contents = pdf.make_stream(b"/G gs 1 0 0 rg 0 0 50 50 re f 0 0 0 1 k 50 0 50 50 re f")
+    pdf.Root.OCProperties = Dictionary(OCGs=Array([]), D=Dictionary())
+    pdf.save(tmp_path / "x.pdf")
+    t = got(tmp_path / "x.pdf")
+    assert "Usa trasparenze (ammesse solo da PDF/X-4)" in t and "Contiene colori RGB" in t
+    assert any(x.startswith("Inchiostri") or x.startswith("Contiene livelli") for x in t)
+    assert any(x.startswith("Inchiostri: CMYK") for x in t)
