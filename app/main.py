@@ -22,7 +22,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import auth, db, desktop_gate, engine, license_server, pagetools, storage, version
+from . import auth, db, desktop_gate, engine, license_server, pagetools, proof, storage, version
 from .impose import Impose, Layout, impose
 
 raster_lock = threading.Semaphore(1)  # 1 CPU, e PDFium non è thread-safe: una rasterizzazione alla volta
@@ -414,6 +414,24 @@ async def font_file(request):
 
 
 @private
+async def profiles(request):
+    """Profili ICC CMYK per la prova colore: elenco (GET) e caricamento (POST)."""
+    if request.method == "POST":
+        if not request.headers.get("content-length"):
+            fail("Lunghezza richiesta", 411)
+        async with request.form(max_files=1) as form:
+            f = form.get("file")
+            if not getattr(f, "filename", None):
+                fail("File mancante")
+            raw = await f.read(proof.PROFILE_MAX + 1)
+        try:
+            await run_in_threadpool(proof.save_profile, raw, Path(f.filename).name)
+        except engine.RenderError as e:
+            fail(str(e))
+    return JSONResponse({"profiles": proof.list_profiles()})
+
+
+@private
 async def font_upload(request):
     if request.state.role != "owner":
         fail("Solo il titolare può caricare font", 403)
@@ -522,6 +540,17 @@ async def guarded(fn):
 
 b64 = lambda png: base64.b64encode(png).decode()
 
+
+def proofed(job, b) -> None:
+    """Prova colore dell'anteprima: riscrive i colori del PDF temporaneo, mai il lavoro."""
+    try:
+        spec = proof.Proof.model_validate(b.get("proof") or {})
+    except ValidationError:
+        fail("Parametri della prova colore non validi")
+    if spec.mode != "off":
+        job.b.finish()  # porta l'OutputIntent del documento sul file d'anteprima
+        proof.apply(job.out, spec)
+
 _cache: "OrderedDict[str, tuple[dict, int]]" = OrderedDict()
 _cache_lock = threading.Lock()
 CACHE_BYTES = 64 << 20
@@ -561,6 +590,7 @@ async def impose_preview(request):
             job.add_side(side - 1)
             with tempfile.TemporaryDirectory() as td:
                 out = Path(td) / "s.pdf"
+                proofed(job, b)
                 job.out.save(out)
                 x1, y1, x2, y2 = map(float, job.out.pages[0].mediabox)
                 zoom = min(3.0, max(1.0, float(b.get("zoom") or 1)))  # più nitido quando si ingrandisce
@@ -590,6 +620,7 @@ async def impose_thumbs(request):
                 job.add_side(i)
             with tempfile.TemporaryDirectory() as td:
                 out = Path(td) / "t.pdf"
+                proofed(job, b)
                 job.out.save(out)
                 pngs = rasterize_range(out, 1, len(wanted), 24)
             return {"total": job.total, "start": first, "thumbs": [b64(p) for p in pngs]}
@@ -616,6 +647,7 @@ async def impose_sides(request):
                 job.add_side(i)
             with tempfile.TemporaryDirectory() as td:
                 out = Path(td) / "s.pdf"
+                proofed(job, b)
                 job.out.save(out)
                 pngs = rasterize_range(out, 1, len(wanted), 30)
             return {"total": total, "start": first, "thumbs": [b64(p) for p in pngs]}
@@ -728,6 +760,7 @@ app = Starlette(
         Route("/api/pages/join", join, methods=["POST"]),
         Route("/api/split", split, methods=["POST"]),
         Route("/api/fonts", font_upload, methods=["POST"]),
+        Route("/api/profiles", profiles, methods=["GET", "POST"]),
         Route("/api/fonts/file", font_file),
         Route("/api/license/activate", license_server.activate, methods=["POST"]),
         Route("/api/license/refresh", license_server.refresh, methods=["POST"]),

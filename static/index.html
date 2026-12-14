@@ -126,6 +126,15 @@
           <label><input type="checkbox" data-layer="tips" checked> Quote al passaggio del mouse</label>
         </div>
         <button id="irulers" class="tog icon" aria-pressed="false" aria-label="Mostra o nascondi i righelli" title="Mostra o nascondi i righelli (zero in alto a sinistra)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 7v4M10 7v3M14 7v4M18 7v3"/></svg></button>
+        <span class="split"><button id="iproof" class="tog icon" aria-pressed="false" aria-label="Prova colore con profilo ICC" title="Prova colore con profilo ICC"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.4 6 10.5a6 6 0 0 1-12 0C6 9.4 12 3 12 3z"/><path d="M9 14a3 3 0 0 0 3 3"/></svg></button><button id="iproofmenu" class="tog caret" aria-label="Opzioni della prova colore" title="Opzioni della prova colore">▾</button></span>
+        <div id="proofmenu" hidden>
+          <label>Modo <select id="proofmode"><option value="proof">Prova colore</option><option value="sep">Separazioni</option></select></label>
+          <label>Profilo <select id="proofprofile"><option value="">Profilo del documento (OutputIntent)</option></select></label>
+          <label class="filebtn">Carica profilo ICC… <input type="file" id="proofupload" accept=".icc,.icm" hidden></label>
+          <label>Intento <select id="proofintent"><option value="relative">Colorimetrico relativo</option><option value="perceptual">Percettivo</option><option value="absolute">Colorimetrico assoluto (carta)</option></select></label>
+          <label data-proof="sep">Inchiostro <select id="proofchannel"></select></label>
+          <label data-proof="proof" title="Simulazione approssimata (fusione Multiply)"><input type="checkbox" id="proofop"> Sovrastampa simulata</label>
+        </div>
         <span class="zoombox"><button id="izoomout" class="icon" aria-label="Riduci lo zoom" title="Riduci lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6"/></svg></button><button id="izoomin" class="icon" aria-label="Aumenta lo zoom" title="Aumenta lo zoom"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M21 21l-5-5M8 11h6M11 8v6"/></svg></button><input id="izoom" type="number" min="10" max="800" step="10" value="100" aria-label="Zoom in percentuale" title="Zoom: 100% = dimensione reale del foglio"><span>%</span></span>
         <button id="prev">◀</button><input id="sideno" type="number" value="1" min="1"><button id="next">▶</button><span id="sheetinfo"></span></nav>
       <div id="warnings"></div>

@@ -66,6 +66,11 @@ function params() {
   return p;
 }
 const request = extra => ({ input_id: val("input_id"), params: params(), ...extra });
+// prova colore: solo per le anteprime, mai per il file generato
+const proofSpec = () => $("#iproof").classList.contains("on")
+  ? { mode: $("#proofmode").value, profile: $("#proofprofile").value, intent: $("#proofintent").value, channel: $("#proofchannel").value || "K", overprint: $("#proofop").checked }
+  : { mode: "off" };
+const previewRequest = extra => ({ ...request(extra), proof: proofSpec() });
 
 // la scelta dell'utente sopravvive agli aggiornamenti dell'elenco file
 function fillFiles(assets) {
@@ -461,7 +466,7 @@ async function sideStrip(force) {
   strip.start = want;
   const token = ++strip.token;
   try {
-    const r = await api("impose/sides", request({ start: want }));
+    const r = await api("impose/sides", previewRequest({ start: want }));
     if (token !== strip.token) return;
     Object.assign(strip, { total: r.total, start: r.start });
     const nav = (txt, to) => h("button", { type: "button", className: "icon", onclick: () => go(to) }, txt);
@@ -551,7 +556,7 @@ function paintSelection() {
 }
 async function thumbs() {
   const token = ++imp.thumbToken;
-  const r = await api("impose/thumbs", request({ start: imp.start }));
+  const r = await api("impose/thumbs", previewRequest({ start: imp.start }));
   if (token !== imp.thumbToken) return;
   Object.assign(imp, { total: r.total, start: r.start });
   for (const g of GRIDS) $(g).replaceChildren(...r.thumbs.map((png, k) => tile(png, r.start + k)));
@@ -562,7 +567,7 @@ async function sheet() {
   const token = ++imp.token;
   $("#sheetinfo").textContent = t("Aggiorno…");
   try {
-    const r = await api("impose/preview", request({ side: imp.side, zoom: previewZoom() }));
+    const r = await api("impose/preview", previewRequest({ side: imp.side, zoom: previewZoom() }));
     if (token !== imp.token) return;
     Object.assign(imp, { side: r.side, sides: r.sides, info: r });
     $("#sheet").src = "data:image/png;base64," + r.png;
@@ -937,6 +942,47 @@ $("#monmenu").onchange = e => {
   LAYERS[e.target.dataset.layer] = e.target.checked;
   try { localStorage.setItem("vdp-layers", JSON.stringify(LAYERS)); } catch { /* facoltativo */ }
   if (!$("#ibleedmap").classList.contains("on")) $("#ibleedmap").click(); else drawOverlay();
+};
+// ---- prova colore -----------------------------------------------------------------------------------------
+async function loadProfiles(selected) {
+  const r = await api("profiles"), sel = $("#proofprofile"), keep = selected ?? sel.value;
+  sel.replaceChildren(h("option", { value: "" }, t("Profilo del documento (OutputIntent)")), ...r.profiles.map(p => h("option", { value: p.id }, p.name)));
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : "";
+}
+async function loadInks() {
+  const sel = $("#proofchannel"), keep = sel.value || "K";
+  let spots = [];
+  try { spots = [...new Set((await pageInfo()).rows.flatMap(x => x.spots || []))]; } catch { /* senza PDF */ }
+  sel.replaceChildren(...["C", "M", "Y", "K", ...spots].map(n => h("option", { value: n }, n)));
+  sel.value = [...sel.options].some(o => o.value === keep) ? keep : "K";
+}
+const syncProof = () => { for (const l of document.querySelectorAll("#proofmenu [data-proof]")) l.hidden = l.dataset.proof !== $("#proofmode").value; };
+$("#iproof").onclick = e => {
+  const on = e.currentTarget.classList.toggle("on");
+  e.currentTarget.setAttribute("aria-pressed", on);
+  changed(true);
+};
+$("#iproofmenu").onclick = async e => {
+  e.stopPropagation();
+  const menu = $("#proofmenu");
+  menu.hidden = !menu.hidden;
+  if (!menu.hidden) { syncProof(); await Promise.all([loadProfiles(), loadInks()]); }
+};
+document.addEventListener("click", e => { if (!e.target.closest("#proofmenu, #iproofmenu")) $("#proofmenu").hidden = true; });
+$("#proofmenu").onchange = async e => {
+  if (e.target.id === "proofupload") {
+    const f = e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    try {
+      const before = new Set([...$("#proofprofile").options].map(o => o.value));
+      const r = await api("profiles", fd);
+      const added = r.profiles.find(p => !before.has(p.id));
+      await loadProfiles(added?.id);
+    } catch (err) { toast(err.message || err); return; }
+  }
+  syncProof();
+  if (!$("#iproof").classList.contains("on")) $("#iproof").click(); else changed(true);
 };
 const go = n => { imp.side = Math.min(Math.max(1, n), imp.sides); $("#sideno").value = imp.side; sheet(); sideStrip(); };
 $("#prev").onclick = () => go(imp.side - 1);

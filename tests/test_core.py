@@ -827,3 +827,89 @@ def test_preview_cache_hits_and_invalidates(tmp_path):
     pdf.write_bytes(pdf.read_bytes() + b"\n")  # file cambiato
     main.memo("p", b, params, lambda i: pdf, build)
     assert len(calls) == 3
+
+
+def _proof_source(path):
+    """Pagina 60x40 mm: K 100% a sinistra, ciano 100% al centro, tinta piatta PANTONE X a destra, RGB sotto."""
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(170, 100))
+    tint = pdf.make_stream(b"{ dup 0 mul exch dup 0 mul exch 0 mul 1 index 0 mul }")
+    sep = Array([Name.Separation, Name("/PANTONE X"), Name.DeviceCMYK, pdf.make_indirect(Dictionary(
+        FunctionType=2, Domain=Array([0, 1]), C0=Array([0, 0, 0, 0]), C1=Array([0, 0.9, 1, 0]), N=1))])
+    page.obj.Resources = Dictionary(ColorSpace=Dictionary(Sp=sep))
+    page.obj.Contents = pdf.make_stream(
+        b"0 0 0 1 k 0 50 50 50 re f  1 0 0 0 k 60 50 50 50 re f  /Sp cs 1 scn 120 50 50 50 re f  0 0 1 rg 0 0 50 50 re f")
+    pdf.save(path)
+    return path
+
+
+def _proof_pixels(tmp_path, spec, src=None):
+    import pypdfium2
+    from app.proof import Proof, apply
+    from tests.icc import cmyk_profile
+    with Pdf.open(src or _proof_source(tmp_path / "s.pdf")) as pdf:
+        apply(pdf, Proof(**spec), cmyk_profile())
+        pdf.save(tmp_path / "p.pdf")
+    im = pypdfium2.PdfDocument(str(tmp_path / "p.pdf"))[0].render(scale=1).to_pil().convert("RGB")
+    return lambda x, y: im.getpixel((x, y))
+
+
+def test_soft_proof_uses_icc_profile(tmp_path):
+    px = _proof_pixels(tmp_path, {"mode": "proof"})
+    assert px(25, 25) != (0, 0, 0) and max(px(25, 25)) < 40  # nero 100% K con il profilo: quasi nero ma non 0,0,0... 
+    r, g, b = px(85, 25)
+    assert b > 200 and r < 60  # ciano 100%
+    assert px(145, 25)[0] > 200 and px(145, 25)[2] < 80  # tinta piatta via alternativo CMYK (M90 Y100): rosso/arancio
+
+
+def test_separation_preview_channels(tmp_path):
+    src = _proof_source(tmp_path / "s.pdf")
+    k = _proof_pixels(tmp_path, {"mode": "sep", "channel": "K"}, src)
+    c = _proof_pixels(tmp_path, {"mode": "sep", "channel": "C"}, src)
+    spot = _proof_pixels(tmp_path, {"mode": "sep", "channel": "PANTONE X"}, src)
+    assert k(25, 25)[0] < 10 and c(25, 25)[0] > 245  # K pieno solo sulla lastra K
+    assert c(85, 25)[0] < 10 and k(85, 25)[0] > 245  # ciano solo sulla lastra C
+    assert spot(145, 25)[0] < 10 and spot(25, 25)[0] > 245 and c(145, 25)[0] > 245  # la tinta piatta ha la sua lastra
+
+
+def test_proof_images_nested_forms_and_overprint(tmp_path):
+    """Immagine CMYK dentro un form annidato dall'impose: convertita; sovrastampa → Multiply; gruppo CS → RGB."""
+    import pypdfium2
+    from PIL import Image
+    from app.proof import Proof, apply
+    from tests.icc import cmyk_profile
+    pdf = Pdf.new()
+    page = pdf.add_blank_page(page_size=(100, 100))
+    img = pdf.make_stream(Image.new("CMYK", (4, 4), (0, 0, 0, 255)).tobytes())
+    img.Type, img.Subtype, img.Width, img.Height = Name.XObject, Name.Image, 4, 4
+    img.ColorSpace, img.BitsPerComponent = Name.DeviceCMYK, 8
+    page.obj.Resources = Dictionary(XObject=Dictionary(Im0=img), ExtGState=Dictionary(GS=Dictionary(op=True, OP=True)))
+    page.obj.Contents = pdf.make_stream(b"/GS gs q 100 0 0 100 0 0 cm /Im0 Do Q")
+    page.obj.Group = Dictionary(S=Name.Transparency, CS=Name.DeviceCMYK)
+    pdf.save(tmp_path / "s.pdf")
+    impose(tmp_path / "s.pdf", tmp_path / "o.pdf", Impose(mode="none"))
+    with Pdf.open(tmp_path / "o.pdf") as out:
+        assert apply(out, Proof(mode="proof", overprint=True), cmyk_profile()) == set()
+        assert out.pages[0].obj.Group.CS == Name.DeviceRGB
+        found = []
+        def walk(res):
+            for x in res.get("/XObject", {}).values():
+                if x.get("/Subtype") == "/Image":
+                    found.append(x)
+                else:
+                    walk(x.get("/Resources", {}))
+            found.extend(g for g in res.get("/ExtGState", {}).values() if "/BM" in g)
+        walk(out.pages[0].Resources)
+        assert any(x.get("/ColorSpace") == Name.DeviceRGB for x in found if x.get("/Subtype") == "/Image")
+        assert any(g.BM == Name.Multiply for g in found if g.get("/Type") != Name.XObject and "/BM" in g)
+        out.save(tmp_path / "p.pdf")
+    px = pypdfium2.PdfDocument(str(tmp_path / "p.pdf"))[0].render(scale=1).to_pil().convert("RGB").getpixel((50, 50))
+    assert max(px) < 60 and px != (0, 0, 0)  # K 100% dell'immagine visto col profilo
+
+
+def test_proof_needs_cmyk_profile(tmp_path):
+    from app.proof import Proof, apply
+    with Pdf.open(make_pdf(tmp_path / "t.pdf")) as pdf:
+        with pytest.raises(engine.RenderError):
+            apply(pdf, Proof(mode="proof"))  # niente profilo né OutputIntent
+        assert apply(pdf, Proof(mode="off")) == set()
