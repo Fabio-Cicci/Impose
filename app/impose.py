@@ -14,6 +14,7 @@ class Impose(Content):
     sheet_w: float = Field(320, ge=20, le=2000)  # mm
     sheet_h: float = Field(450, ge=20, le=2000)
     sheet_auto: bool = False  # foglio "su misura": formato = ingombro del lavoro (pagine, interspazi, abbondanza o segni)
+    sheet_fixed: bool = False  # «Solo pagine»: ogni pagina è centrata su un foglio di formato scelto (sheet_w × sheet_h)
     cols: int = Field(2, ge=1, le=50)
     rows: int = Field(2, ge=1, le=50)
     gap: float = Field(0, ge=0, le=100)
@@ -201,14 +202,21 @@ class Layout:
         if o.mode == "none":
             i = side[0]
             w, h = self.b.geometry(i)
-            pad = self.reach
-            sw, sh = w + 2 * pad, h + 2 * pad
+            if o.sheet_fixed:
+                sw, sh = o.sheet_w * MM, o.sheet_h * MM
+                px, py = (sw - w) / 2, (sh - h) / 2
+                if w > sw + 0.5 or h > sh + 0.5:
+                    self.warnings.add("La pagina è più grande del foglio")
+            else:
+                pad = self.reach
+                sw, sh = w + 2 * pad, h + 2 * pad
+                px = py = pad
             spin = o.slot_rot.get(f"{n}:0", 0)
-            self._place(ops, xo, i, pad, pad, (pad - bleed, pad - bleed, pad + w + bleed, pad + h + bleed), spin, w, h)
+            self._place(ops, xo, i, px, py, (max(0, px - bleed), max(0, py - bleed), min(sw, px + w + bleed), min(sh, py + h + bleed)), spin, w, h)
             if o.marks:
-                ops += self._marks([pad, pad + w], [pad, pad + h], (pad, pad, pad + w, pad + h), sw, sh)
-            trim, outer = (pad, pad, pad + w, pad + h), bleed
-            slots, block = [(pad, pad, w, h, i, 0, spin)], (pad, pad, pad + w, pad + h)
+                ops += self._marks([px, px + w], [py, py + h], (px, py, px + w, py + h), sw, sh)
+            trim, outer = (px, py, px + w, py + h), bleed
+            slots, block = [(px, py, w, h, i, 0, spin)], (px, py, px + w, py + h)
         elif o.mode == "tile":
             i = side[0]
             w, h = self.b.geometry(i)

@@ -170,7 +170,7 @@ async function start() {
   $("#invite").hidden = state.me.role !== "owner" || !!desk?.auto;
   $("#fontrow").hidden = state.me.role !== "owner";
   quota(); loadJobs();
-  fillFonts($("#impose [name=stamp_font]"), state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
+  fillFonts(form.elements.stamp_font, state.me.fonts.includes("DejaVuSans") ? "DejaVuSans" : state.me.fonts[0]);
   await loadPrefs();
   await loadAssets();
   updateButtons();
@@ -185,7 +185,7 @@ $("#up-font").onchange = async e => {
   try {
     const r = await api("fonts", f);
     state.me.fonts = r.fonts;
-    fillFonts($("#impose [name=stamp_font]"), $("#impose [name=stamp_font]").value);
+    fillFonts(form.elements.stamp_font, form.elements.stamp_font.value);
     toast(`Font caricato: ${r.font}`);
   } catch (err) { toast(err); }
 };

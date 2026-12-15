@@ -948,3 +948,10 @@ def test_prepress_report(tmp_path):
     assert "Usa trasparenze (ammesse solo da PDF/X-4)" in t and "Contiene colori RGB" in t
     assert any(x.startswith("Inchiostri") or x.startswith("Contiene livelli") for x in t)
     assert any(x.startswith("Inchiostri: CMYK") for x in t)
+
+
+def test_solo_pagine_formato_fisso(tmp_path):
+    g = _geo(tmp_path, pages=2, mode="none", sheet_fixed=True, sheet_w=300, sheet_h=420)
+    assert [round(v, 1) for v in g["sheet"]] == [300, 420]
+    auto = _geo(tmp_path, pages=2, mode="none")
+    assert auto["sheet"] != g["sheet"]

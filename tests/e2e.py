@@ -46,6 +46,8 @@ with sync_playwright() as p:
     assert page.input_value("#impose [name=mark_color]") == "k"
     page.select_option("#impose [name=mode]", "nup")
     page.check("#impose [name=marks]")
+    assert not page.is_visible("#impose [name=mark_offset]")  # la spunta non apre i valori
+    page.evaluate("document.querySelector('[name=marks]').closest('details').open = true")
     page.fill("#impose [name=cols]", "3")
     page.fill("#impose [name=rows]", "7")
     start = time.time()
@@ -90,6 +92,7 @@ with sync_playwright() as p:
     expect(page.locator("#ops li").last).to_contain_text("Sposta")
     page.fill("#impose [name=bleed]", "3")
     page.select_option("#impose [name=bleed_mode]", "mirror")
+    page.evaluate("document.querySelector('[name=marks]').closest('details').open = true")
     page.fill("#impose [name=mark_offset]", "4")
     page.press("#impose [name=mark_offset]", "Tab")
     page.click("#fill")

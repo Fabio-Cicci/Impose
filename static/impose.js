@@ -55,6 +55,7 @@ function params() {
     "resize_w", "resize_h", "resize_pct"]) p[n] = num(n);
   for (const n of ["duplex", "marks", "fold_marks", "center", "resize_center", "legacy_pdf"]) p[n] = form.elements[n].checked;
   p.sheet_auto = val("preset") === AUTO;
+  p.sheet_fixed = val("mode") === "none" && val("preset") !== AUTO;
   if (imp.gapsX) p.gaps_x = imp.gapsX;
   if (imp.gapsY) p.gaps_y = imp.gapsY;
   if (Object.keys(imp.slotRot).length) p.slot_rot = imp.slotRot;
@@ -304,25 +305,56 @@ $("#halveok").onclick = async () => {
   try {
     const a = await api("pages/halve", { input_id: val("input_id"), direction: dlgField(halvedlg, "direction").value, pages: dlgField(halvedlg, "pages").value.trim(),
       margin: toMm(dlgField(halvedlg, "margin").value) || 0 });
+    const before = { id: val("input_id"), ops: [...imp.ops] }, d = halvedlg;
     halvedlg.close(); await usePdf(a);
+    // la divisione entra nella cronologia: cancellarla riporta il lavoro al file e alle operazioni di prima
+    imp.redo = [];
+    imp.log.push({ file: { from: before.id, to: a.id, opsBefore: before.ops,
+      text: `${t("Dividi pagine")} · ${dlgField(d, "direction").value === "vertical" ? t("verticale") : t("orizzontale")} · ${dlgField(d, "pages").value.trim() || t("tutte")}` } });
+    listOps();
   } catch { /* messaggio già mostrato da api() */ }
 };
-// assistente creep: spessore per foglio piegato -> campo "Creep"
+// la spunta dei segni di taglio non apre/chiude la sezione: i valori si vedono solo con la freccia
+document.addEventListener("click", e => {
+  if (!e.target.closest("summary label.flag")) return;
+  const d = e.target.closest("details"), was = d.open;
+  setTimeout(() => { d.open = was; });
+});
+// scorrimento (creep): tre carte di riferimento modificabili, salvate nelle Preferenze
+const CREEP_FACTORY = { light: { gsm: 80, bulk: 1.1, thick: 0.088 }, heavy: { gsm: 170, bulk: 1.1, thick: 0.187 }, custom: { gsm: 115, bulk: 1.1, thick: 0.127 } };
+const creepVals = () => (prefs.creep_vals ||= structuredClone(CREEP_FACTORY));
 const creepdlg = $("#creepdlg");
-const creepField = n => creepdlg.querySelector(`[name=${n}]`);
-function creepCalc() {
-  const gsm = Number(creepField("gsm").value), bulk = Number(creepField("bulk").value);
-  if (document.activeElement !== creepField("thick") && gsm > 0 && bulk > 0) creepField("thick").value = fromMm(gsm * bulk / 1000);
-  const mm = toMm(creepField("thick").value) || 0;
+const cf = (k, n) => creepdlg.querySelector(`[data-k=${k}][name=${n}]`);
+function syncCreep() { form.elements.creep.value = fromMm(creepVals()[val("creep_kind")]?.thick || 0); }
+function creepFill() {
+  for (const k of Object.keys(CREEP_FACTORY)) {
+    const v = creepVals()[k];
+    cf(k, "gsm").value = v.gsm; cf(k, "bulk").value = v.bulk; cf(k, "thick").value = fromMm(v.thick);
+  }
+  creepSum();
+}
+function creepSum() {
+  const mm = creepVals()[val("creep_kind")]?.thick || 0;
   const per = val("mode") === "perfect" ? num("signature") : imp.total;
   const sheets = Math.ceil(per / 4), total = mm * Math.max(0, sheets - 1);
   $("#creepsum").textContent = `${t("Creep per foglio")}: ${fmt(mm)} ${unit()} · ${sheets} ${t("fogli")} · ${t("scorrimento massimo")}: ${fmt(total)} ${unit()}`;
-  return mm;
 }
-$("#creepopen").onclick = () => { creepField("thick").value = ""; creepCalc(); creepdlg.showModal(); };
-creepdlg.addEventListener("input", creepCalc);
-$("#creepcancel").onclick = () => creepdlg.close();
-$("#creepok").onclick = () => { form.elements.creep.value = fromMm(creepCalc()); creepdlg.close(); changed(); };
+creepdlg.addEventListener("input", e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const v = creepVals()[k], n = e.target.name, x = Number(e.target.value);
+  if (n === "thick") v.thick = toMm(e.target.value) || 0;
+  else {
+    v[n] = x;
+    if (v.gsm > 0 && v.bulk > 0) { v.thick = v.gsm * v.bulk / 1000; cf(k, "thick").value = fromMm(v.thick); }
+  }
+  syncCreep(); creepSum(); savePrefs(); changed();
+});
+const openCreep = () => { creepFill(); creepdlg.showModal(); };
+$("#creepopen").onclick = openCreep;
+$("#creepprefs").onclick = openCreep;
+$("#creepreset").onclick = () => { prefs.creep_vals = structuredClone(CREEP_FACTORY); creepFill(); syncCreep(); savePrefs(); changed(); };
+$("#creepok").onclick = () => creepdlg.close();
+form.elements.creep_kind.addEventListener("change", () => syncCreep());
 
 // nuovo lavoro: tutti i valori tornano a quelli di fabbrica (e all'abbondanza predefinita delle preferenze)
 function resetImpose() {
@@ -333,6 +365,7 @@ function resetImpose() {
   form.elements.input_id.value = pdf; // il PDF si sceglie a parte
   if (prefs.units === "in") for (const n of LENGTH) { const el = form.elements[n]; if (el?.value !== "") el.value = fromMm(Number(el.value)); }
   fillFormats();
+  if (val("mode") === "none") { form.elements.preset.value = AUTO; modeFields(); }
   if (typeof applyBleedDefault === "function") { form.elements.input_id.value = ""; applyBleedDefault(); form.elements.input_id.value = pdf; }
   for (const id of ["#range", "#rotpages", "#insert_pages", "#rule"]) $(id).value = "";
   $("#at").value = $("#count").value = 1; $("#rotscope").value = "all"; $("#rotpages").hidden = true;
@@ -424,6 +457,7 @@ async function onFormChange(e) {
     form.elements.orient.value = e.target.value === "saddle" ? "o" : "v";
     applyPreset();
   }
+  if (name === "mode" && e.target.value === "none") form.elements.preset.value = AUTO; // solo pagine: foglio = formato del lavoro, finché non si sceglie un formato
   if (["cols", "rows"].includes(e.target.name) && !(Number(e.target.value) >= 1)) e.target.value = 1; // mai 0 (cut & stack compreso)
   if (e.target.name === "input_id") Object.assign(imp, { ops: [], selected: new Set(), start: 1, side: 1 });
   if (e.target.name === "sheet_w" || e.target.name === "sheet_h") syncPreset();
@@ -577,7 +611,7 @@ async function sheet() {
     const face = r.duplex ? `${t("foglio")} ${Math.ceil(r.side / 2)} ${r.side % 2 ? t("fronte") : t("retro")}` : `${t("foglio")} ${r.side}`;
     const [sw, sh] = r.geo?.sheet || [];
     $("#sheetinfo").textContent = `${t("Facciata")} ${r.side}/${r.sides} · ${face} · ${r.pages} ${t("pagine")} ${fmt(r.w)}×${fmt(r.h)} ${unit()}` +
-      (val("preset") === AUTO && sw ? ` · ${t("foglio")} ${fmt(sw)}×${fmt(sh)} ${unit()}` : "");
+      ((val("preset") === AUTO || val("mode") === "none") && sw ? ` · ${t("foglio")} ${fmt(sw)}×${fmt(sh)} ${unit()}` : "");
     drawOverlay();
     $("#warnings").textContent = r.warnings.join("\n");
   } catch (e) {
@@ -588,7 +622,6 @@ async function sheet() {
 function modeFields() {
   syncBleed();
   markSections();
-  $("#marksfields").hidden = !form.elements.marks.checked;
   for (const b of form.querySelectorAll("[data-align]")) b.setAttribute("aria-pressed", String(b.dataset.align === val("stamp_align")));
   for (const el of form.querySelectorAll("[data-scale]")) el.hidden = val("resize_mode") !== el.dataset.scale;
   const custom = val("preset") === CUSTOM, auto = val("preset") === AUTO;
@@ -622,24 +655,31 @@ function syncLog() {
   for (const o of imp.ops) if (!imp.log.some(e => e.op === o)) imp.log.push({ op: o });
 }
 function undoEntry(e) {
-  if (e.op) { const k = imp.ops.indexOf(e.op); if (k >= 0) imp.ops.splice(k, 1); } else restoreSnap(e.set.from);
+  if (e.file) { form.elements.input_id.value = e.file.from; imp.ops = [...e.file.opsBefore]; imp.start = 1; imp.side = 1; }
+  else if (e.op) { const k = imp.ops.indexOf(e.op); if (k >= 0) imp.ops.splice(k, 1); } else restoreSnap(e.set.from);
 }
 function listOps() {
   syncLog();
   const done = imp.log.map((e, i) => {
     const del = h("button", { type: "button", title: t("Rimuovi"), className: "icon" }, "×");
-    del.onclick = ev => {
+    del.onclick = async ev => {
       ev.stopPropagation();
+      if (e.file) { // le attività successive riguardano le pagine nuove: tornano indietro con la divisione
+        const later = imp.log.length - i - 1;
+        if (later && !(await askYes(t("Annullando la divisione si perdono anche le attività successive. Continuare?")))) return;
+        while (imp.log.length > i + 1) undoEntry(imp.log.pop());
+        undoEntry(imp.log.pop()); imp.redo = []; imp.selected.clear(); changed(); return;
+      }
       if (e.op) { const k = imp.ops.indexOf(e.op); if (k >= 0) imp.ops.splice(k, 1); }
       else { const cur = snap(), keys = diffKeys(e.set.from, e.set.to).filter(k => cur[k] === e.set.to[k]); restoreSnap(e.set.from, keys); }
       imp.log.splice(i, 1); imp.selected.clear(); changed();
     };
-    const li = h("li", { title: t("Torna a questo punto"), className: e.set ? "set" : "" }, h("span", {}, e.op ? describe(e.op) : e.set.text), del);
+    const li = h("li", { title: t("Torna a questo punto"), className: e.set ? "set" : "" }, h("span", {}, e.file ? e.file.text : e.op ? describe(e.op) : e.set.text), del);
     li.onclick = () => { while (imp.log.length > i + 1) { const x = imp.log.pop(); undoEntry(x); imp.redo.push(x); } imp.selected.clear(); changed(); };
     return li;
   });
   const future = [...imp.redo].reverse().map((e, k) => {
-    const li = h("li", { className: "future", title: t("Ripristina fino a qui") }, h("span", {}, e.op ? describe(e.op) : e.set.text));
+    const li = h("li", { className: "future", title: t("Ripristina fino a qui") }, h("span", {}, e.file ? e.file.text : e.op ? describe(e.op) : e.set.text));
     li.onclick = () => { for (let n = 0; n <= k; n++) redoEntry(imp.redo.pop()); imp.selected.clear(); changed(); };
     return li;
   });
@@ -650,7 +690,8 @@ function listOps() {
 }
 $("#histtoggle").onclick = () => $("#history").classList.toggle("full");
 function redoEntry(e) {
-  if (e.op) imp.ops.push(e.op); else restoreSnap(e.set.to);
+  if (e.file) { form.elements.input_id.value = e.file.to; imp.ops = []; imp.start = 1; imp.side = 1; }
+  else if (e.op) imp.ops.push(e.op); else restoreSnap(e.set.to);
   imp.log.push(e);
 }
 for (const b of document.querySelectorAll("[data-op]")) {
@@ -715,7 +756,9 @@ $("#undo").onclick = undo;
 $("#redo").onclick = redo;
 $("#clearops").onclick = async () => {
   if (!(await askYes(t("Cancellando la cronologia il lavoro torna alle condizioni iniziali: tutte le operazioni e le impostazioni modificate saranno annullate. Continuare?")))) return;
-  imp.ops = []; imp.redo = []; imp.log = []; imp.selected.clear();
+  const firstSplit = imp.log.find(e => e.file);
+  if (firstSplit) form.elements.input_id.value = firstSplit.file.from; // anche il file torna quello di partenza
+  imp.ops = firstSplit ? [...firstSplit.file.opsBefore] : []; imp.redo = []; imp.log = []; imp.selected.clear();
   if (imp.initial) restoreSnap(imp.initial); // anche le impostazioni tornano com'erano all'apertura
   changed();
 };

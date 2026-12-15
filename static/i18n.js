@@ -1,6 +1,6 @@
 // Preferenze (lingua, unità di misura, formati carta) e traduzione dell'interfaccia.
 // Il testo di partenza è l'italiano: ogni stringa non presente nel dizionario resta in italiano.
-const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing", mark_color: "k" }; // bleed sempre in mm
+const prefs = { lang: "it", units: "mm", paper: "eu", bleed: 0, bleed_mode: "existing", mark_color: "k", creep_kind: "light", creep_vals: null }; // bleed sempre in mm
 const LANG_IDX = { en: 0, es: 1, pt: 2, de: 3 };
 const T = {
   // barra superiore
@@ -329,6 +329,20 @@ const T = {
   "Usa trasparenze (ammesse solo da PDF/X-4)": ["Uses transparency (only allowed from PDF/X-4)", "Usa transparencias (solo admitidas desde PDF/X-4)", "Usa transparências (só permitidas a partir do PDF/X-4)", "Verwendet Transparenz (erst ab PDF/X-4 erlaubt)"],
   "Contiene livelli: quelli spenti in stampa vengono rimossi dall'impose": ["Contains layers: those off for printing are removed by the imposition", "Contiene capas: las desactivadas para impresión se eliminan", "Contém camadas: as desligadas para impressão são removidas", "Enthält Ebenen: für den Druck ausgeblendete werden entfernt"],
   "Inchiostri": ["Inks", "Tintas", "Tintas", "Farben"],
+  "Annullando la divisione si perdono anche le attività successive. Continuare?": ["Undoing the split also discards the later activities. Continue?", "Deshacer la división descarta también las actividades posteriores. ¿Continuar?", "Desfazer a divisão descarta também as atividades seguintes. Continuar?", "Das Rückgängigmachen der Teilung verwirft auch die späteren Aktivitäten. Fortfahren?"],
+  "verticale": ["vertical", "vertical", "vertical", "vertikal"],
+  "orizzontale": ["horizontal", "horizontal", "horizontal", "horizontal"],
+  "+ pagine": ["+ pages", "+ páginas", "+ páginas", "+ Seiten"],
+  "Scorrimento (Creep)": ["Creep", "Creep (desplazamiento)", "Deslocamento (creep)", "Schiebung (Creep)"],
+  "Carta leggera": ["Light paper", "Papel ligero", "Papel leve", "Leichtes Papier"],
+  "Carta pesante": ["Heavy paper", "Papel pesado", "Papel pesado", "Schweres Papier"],
+  "Personalizzato": ["Custom", "Personalizado", "Personalizado", "Benutzerdefiniert"],
+  "Assistente…": ["Assistant…", "Asistente…", "Assistente…", "Assistent…"],
+  "Assistente scorrimento (Creep)": ["Creep assistant", "Asistente de creep", "Assistente de creep", "Creep-Assistent"],
+  "Valori predefiniti": ["Default values", "Valores predeterminados", "Valores padrão", "Standardwerte"],
+  "Valori di scorrimento…": ["Creep values…", "Valores de creep…", "Valores de creep…", "Creep-Werte…"],
+  "Ripristina valori di fabbrica": ["Restore factory values", "Restaurar valores de fábrica", "Restaurar valores de fábrica", "Werkseinstellungen wiederherstellen"],
+  "La pagina è più grande del foglio": ["The page is larger than the sheet", "La página es mayor que la hoja", "A página é maior que a folha", "Die Seite ist größer als der Bogen"],
   "Interspazio": ["Gap", "Espacio", "Espaço", "Abstand"],
   "Riempi il foglio": ["Fill the sheet", "Rellenar la hoja", "Preencher a folha", "Bogen füllen"],
   "Fronte/retro": ["Duplex", "Doble cara", "Frente e verso", "Duplex"],
@@ -497,6 +511,8 @@ function applyBleedDefault() {
   form.elements.bleed.value = fromMm(prefs.bleed);
   form.elements.bleed_mode.value = prefs.bleed_mode;
   form.elements.mark_color.value = prefs.mark_color;
+  form.elements.creep_kind.value = prefs.creep_kind;
+  if (typeof syncCreep === "function") syncCreep();
 }
 
 async function loadPrefs() {
@@ -513,7 +529,7 @@ async function savePrefs() {
 
 const prefsdlg = $("#prefsdlg");
 $("#prefsbtn").onclick = () => {
-  for (const k of Object.keys(prefs)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
+  for (const k of Object.keys(prefs)) if (prefsdlg.querySelector(`[name=${k}]`)) prefsdlg.querySelector(`[name=${k}]`).value = k === "bleed" ? fromMm(prefs.bleed) : prefs[k];
   fetch("/api/version").then(r => r.json()).then(v => { $("#appver").textContent = `${t("Versione")} ${v.label}`; }).catch(() => {});
   prefsdlg.showModal();
 };

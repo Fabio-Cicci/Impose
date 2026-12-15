@@ -18,8 +18,8 @@ function projectState() {
   const packSnap = sn => Object.fromEntries(Object.entries(sn).map(([k, v]) => [k, LENGTH.has(k) && v !== "" ? toMm(v) : v]));
   const packSet = x => ({ text: x.text, from: packSnap(x.from), to: packSnap(x.to) });
   const history = {
-    log: imp.log.map(e => (e.op ? { op: imp.ops.indexOf(e.op) } : { set: packSet(e.set) })),
-    redo: imp.redo.map(e => (e.op ? { op: packOp(e.op) } : { set: packSet(e.set) })),
+    log: imp.log.filter(e => e.op || e.set).map(e => (e.op ? { op: imp.ops.indexOf(e.op) } : { set: packSet(e.set) })),
+    redo: imp.redo.filter(e => e.op || e.set).map(e => (e.op ? { op: packOp(e.op) } : { set: packSet(e.set) })),
     initial: imp.initial ? packSnap(imp.initial) : null, // condizioni di partenza: "Cancella tutto" ci riporta lì
   };
   return {
@@ -35,6 +35,10 @@ async function restoreProject(p) {
     const el = form.elements[name];
     if (!el) continue;
     if (el.type === "checkbox") el.checked = !!v; else el.value = LENGTH.has(name) ? fromMm(v) : idOf(v);
+  }
+  if (!("creep_kind" in (p.impose?.fields || {}))) { // lavoro salvato prima di formato foglio e scorrimento a menu
+    form.elements.creep_kind.value = "custom";
+    if (form.elements.mode.value === "none") form.elements.preset.value = AUTO;
   }
   if (!["none", "percent", "fit", "fill"].includes(form.elements.resize_mode.value)) form.elements.resize_mode.value = "none"; // vecchio «centra»
   imp.ops = (p.impose?.ops || []).map(unpackOp);

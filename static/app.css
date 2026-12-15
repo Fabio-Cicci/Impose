@@ -23,7 +23,12 @@ button:disabled, [inert] { opacity: .45; cursor: not-allowed }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700 }
 .primary:hover { background: #0f766e; border-color: transparent }
-input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent) }
+input[type=checkbox], input[type=radio] { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; padding: 0; margin: 0; flex: none; display: inline-grid; place-content: center; border: 1.5px solid var(--line2); border-radius: 4px; background: var(--panel2); vertical-align: middle; cursor: pointer }
+input[type=radio] { border-radius: 50% }
+input[type=checkbox]::after { content: ""; width: 10px; height: 10px; background: #fff; clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 70%); transform: scale(0) }
+input[type=radio]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #fff; transform: scale(0) }
+input[type=checkbox]:checked, input[type=radio]:checked { background: var(--accent); border-color: var(--accent) }
+input[type=checkbox]:checked::after, input[type=radio]:checked::after { transform: scale(1) }
 a { color: var(--accent); font-weight: 600 }
 
 /* accesso */
@@ -385,8 +390,8 @@ details.sub { margin-left: 4px }
 #iright :is(input, select, button), #ileft :is(input, select, button) { padding: 4px 7px }
 #iright label, #ileft details label:not(.flag) { margin-bottom: 4px }
 #ileft details label:not(.flag):not(.bleedrow) { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mute) }
-#ileft details label:not(.flag) > :is(input, select) { width: 58%; flex: none; margin: 0 }
-#ileft .bleedrow > input { width: 5ch }
+#ileft details label:not(.flag) > :is(input:not([type=radio]):not([type=checkbox]), select) { width: 58%; flex: none; margin: 0 }
+#ileft .bleedrow > input { width: 7ch }
 #ileft .tools { margin: 4px 0; gap: 4px }
 #ileft details > button { margin-bottom: 4px }
 #ileft details details { background: transparent; border-color: var(--line); margin-left: 0 }
@@ -443,3 +448,22 @@ details.has > summary::after { content: " ●"; font-size: 9px; vertical-align: 
 #overlay .rot-ic { stroke-width: 1.3 }
 .chip.swap { background: #fff4d6; border-color: #d99a00; color: #7a5200; font-weight: 700 }
 .mon-swap { color: #7a5200; font-weight: 700 }
+
+/* Cambia: piccolo, testo centrato */
+#impose .pdfrow label.btn:not(.flag):not(.inl) { display: inline-flex; grid-template-columns: none; text-align: center; align-items: center; justify-content: center; flex: none; width: auto; margin: 0; padding: 2px 10px; font-size: 12px; line-height: 1.5; text-align: center }
+/* sezioni spostate a destra: righe compatte */
+#ileft .colrow label { display: flex; justify-content: flex-start; margin: 0 }
+#ileft .colrow label > :is(input, select) { width: 100% }
+#ileft details label.flag > input { width: 16px }
+/* Aggiungi pagine: una sola riga */
+.addrow { align-items: flex-end }
+.addrow button { flex: none; margin: 0 }
+.addrow input { width: 100%; min-width: 0 }
+#ileft .addrow label { flex: 1 1 0 }
+.creepcols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+.creepcols > div { display: flex; flex-direction: column; gap: 6px }
+.creepcols label { display: flex; flex-direction: column; gap: 2px }
+.creepcols input { width: 100% }
+fieldset.defaults { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 6px 10px }
+fieldset.defaults legend { font-weight: 700; padding: 0 4px }
+.creepcols label { text-align: left; align-items: stretch }

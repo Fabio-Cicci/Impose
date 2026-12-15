@@ -66,8 +66,8 @@
           <div class="addrow">
             <label>Posizione <input id="at" type="number" value="1" min="1"></label>
             <label>Quantità <input id="count" type="number" value="1" min="1"></label>
+            <button data-op="insert_blank" class="primary" title="Inserisce pagine bianche">+ pagine</button>
           </div>
-          <button data-op="insert_blank" class="primary" title="Inserisce pagine bianche">Aggiungi pagine</button>
         </details>
         <details><summary>Ruota pagine</summary>
         <div class="rotbox">
@@ -104,6 +104,29 @@
           <button data-op="interleave" data-file title="I fronti sono questo PDF, i retri il file scelto sopra">Fondi con il file scelto</button>
           <input id="rule" placeholder="regola, es. 4 1 2 3"><button data-op="shuffle">Riordina</button>
         </details>
+      </details>
+      <details><summary>Testo e numeri (Bates)</summary>
+      <label>Testo <input form="impose" name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
+      <label>Pagine <input form="impose" name="stamp_pages" placeholder="tutte"></label>
+      <div class="colrow"><label title="Posizione X" aria-label="Posizione X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input form="impose" name="stamp_x" type="number" step="any" value="5"></label><label title="Posizione Y" aria-label="Posizione Y"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input form="impose" name="stamp_y" type="number" step="any" value="5"></label></div>
+      <label>Dimensione (pt) <input form="impose" name="stamp_size" type="number" step="any" value="9"></label>
+      <label>Font <select form="impose" name="stamp_font"></select><button type="button" class="fontpick" data-for="stamp_font" title="Scegli il font con l'anteprima">Aa</button></label>
+      <label>&lt;&lt;numero&gt;&gt; da <input form="impose" name="stamp_start" type="number" step="1" value="1"></label>
+      <label>Cifre <input form="impose" name="stamp_pad" type="number" step="1" value="6"></label>
+      <label>Rotazione <select form="impose" name="stamp_rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+      <div class="alignrow"><select form="impose" name="stamp_align" hidden><option value="left">Sinistra</option><option value="center">Centro</option><option value="right">Destra</option></select><button type="button" data-align="left" title="Allinea a sinistra" aria-label="Allinea a sinistra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button><button type="button" data-align="center" title="Centra" aria-label="Centra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-align="right" title="Allinea a destra" aria-label="Allinea a destra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button></div>
+      </details>
+      <details><summary>Mascheratura (nastro bianco)</summary>
+      <label>Pagine <input form="impose" name="mask_pages" placeholder="tutte"></label>
+      <div class="colrow"><label title="Posizione X" aria-label="Posizione X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input form="impose" name="mask_x" type="number" step="any" value="0"></label><label title="Posizione Y" aria-label="Posizione Y"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input form="impose" name="mask_y" type="number" step="any" value="0"></label></div>
+      <div class="colrow"><label title="Larghezza" aria-label="Larghezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14M21 5v14M3 12h18M7 9l-4 3 4 3M17 9l4 3-4 3"/></svg><span class="u"></span><input form="impose" name="mask_w" type="number" step="any" value="0"></label><label title="Altezza" aria-label="Altezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14M5 21h14M12 3v18M9 7l3-4 3 4M9 17l3 4 3-4"/></svg><span class="u"></span><input form="impose" name="mask_h" type="number" step="any" value="0"></label></div>
+      </details>
+      <details><summary>Sovrapponi PDF</summary>
+      <label>File <select form="impose" name="overlay_id"></select></label>
+      <label>Su pagine <input form="impose" name="overlay_pages" placeholder="tutte"></label>
+      <label>X<span class="u"></span> <input form="impose" name="overlay_x" type="number" step="any" value="0"></label>
+      <label>Y<span class="u"></span> <input form="impose" name="overlay_y" type="number" step="any" value="0"></label>
+      <label>Scala <input form="impose" name="overlay_scale" type="number" step="0.05" value="1"></label>
       </details>
       <details><summary>Strumenti sul file</summary>
         <button id="monopen" title="Dimensioni, rifilo, abbondanza e rotazione di ogni pagina"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="1"/><path d="M8 21h8M12 17v4"/></svg> Monitor pagine…</button>
@@ -155,11 +178,11 @@
         <option value="step_repeat">Step &amp; repeat</option><option value="tile">Tile (poster)</option>
         <option disabled>Booklet ------</option>
         <option value="saddle">Punto metallico</option><option value="perfect">Brossura</option></select></label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
+      <label data-modes="none nup cut_stack step_repeat saddle perfect tile">Formato <select name="preset"></select></label>
+      <label data-modes="none nup cut_stack step_repeat saddle perfect tile" data-nocustom>Orientamento <select name="orient"><option value="v">Verticale</option><option value="o">Orizzontale</option></select></label>
       <label class="flag" data-modes="nup cut_stack step_repeat"><input name="duplex" type="checkbox"> Fronte/retro</label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Larghezza<span class="u"></span> <input name="sheet_w" type="number" step="any" value="320"></label>
-      <label data-modes="nup cut_stack step_repeat saddle perfect tile" data-custom>Altezza<span class="u"></span> <input name="sheet_h" type="number" step="any" value="450"></label>
+      <label data-modes="none nup cut_stack step_repeat saddle perfect tile" data-custom>Larghezza<span class="u"></span> <input name="sheet_w" type="number" step="any" value="320"></label>
+      <label data-modes="none nup cut_stack step_repeat saddle perfect tile" data-custom>Altezza<span class="u"></span> <input name="sheet_h" type="number" step="any" value="450"></label>
       <div class="colrow" data-modes="nup cut_stack step_repeat">
         <label title="Colonne" aria-label="Colonne"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M9 4v16M15 4v16"/></svg> <input name="cols" type="number" step="1" min="1" max="50" value="2"></label>
         <label title="Righe" aria-label="Righe"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9.3h18M3 14.7h18"/></svg> <input name="rows" type="number" step="1" min="1" max="50" value="2"></label>
@@ -168,8 +191,9 @@
       <label data-modes="nup cut_stack step_repeat">Interspazio<span class="u"></span> <input name="gap" type="number" step="any" value="0"></label>
       <button type="button" id="fill" data-modes="nup cut_stack step_repeat">Riempi il foglio</button>
       <label data-modes="perfect">Segnatura <input name="signature" type="number" step="4" value="16"></label>
-      <label data-modes="saddle perfect">Creep<span class="u"></span> <input name="creep" type="number" step="0.05" value="0"></label>
-      <button type="button" id="creepopen" data-modes="saddle perfect">Assistente creep…</button>
+      <label data-modes="saddle perfect">Scorrimento (Creep)<select name="creep_kind"><option value="light">Carta leggera</option><option value="heavy">Carta pesante</option><option value="custom">Personalizzato</option></select></label>
+      <input name="creep" type="hidden" value="0">
+      <button type="button" id="creepopen" data-modes="saddle perfect">Assistente…</button>
       <label data-modes="tile">Sovrapposizione<span class="u"></span> <input name="overlap" type="number" step="any" value="10"></label>
       <label data-modes="tile">Margine foglio<span class="u"></span> <input name="margin" type="number" step="any" value="10"></label>
       </details>
@@ -179,7 +203,7 @@
         <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
       </details>
       <label class="flag" title="PDF senza object stream, per RIP datati"><input name="legacy_pdf" type="checkbox"> Compatibilità RIP datati</label>
-      <details open><summary><label class="flag"><input name="marks" type="checkbox"> Segni di taglio</label></summary>
+      <details><summary><label class="flag"><input name="marks" type="checkbox"> Segni di taglio</label></summary>
       <div id="marksfields"><select name="mark_color" hidden><option value="k">K</option><option value="cmyk">CMYK</option></select><div class="colrow"><label title="Lunghezza" aria-label="Lunghezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M12 17V5M9 8l3-3 3 3"/></svg><span class="u"></span><input name="mark_length" type="number" step="0.5" value="5"></label><label title="Spessore pt" aria-label="Spessore pt"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 11h16" stroke-width="3"/><path d="M4 17h16" stroke-width="5"/></svg><input name="mark_width" type="number" step="0.05" value="0.25"></label><label title="Distanza" aria-label="Distanza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5v14M20 5v14M8 12h8M10 10l-2 2 2 2M14 10l2 2-2 2"/></svg><span class="u"></span><input name="mark_offset" type="number" step="0.5" value="3"></label></div>
       <label class="flag" data-modes="saddle perfect"><input name="fold_marks" type="checkbox" checked> Segni di piega</label></div>
       </details>
@@ -189,29 +213,6 @@
         <option value="fit">Adatta al formato</option><option value="fill">Riempi il formato (taglia)</option></select></label>
       <label data-scale="percent">Percentuale <input name="resize_pct" type="number" step="any" min="1" max="1000" value="100"></label>
       <label class="flag"><input name="resize_center" type="checkbox" checked> Centra nel formato</label>
-      </details>
-      <details><summary>Testo e numeri (Bates)</summary>
-      <label>Testo <input name="stamp_text" placeholder="Pag. <<pagina>>/<<totale>>"></label>
-      <label>Pagine <input name="stamp_pages" placeholder="tutte"></label>
-      <div class="colrow"><label title="Posizione X" aria-label="Posizione X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input name="stamp_x" type="number" step="any" value="5"></label><label title="Posizione Y" aria-label="Posizione Y"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input name="stamp_y" type="number" step="any" value="5"></label></div>
-      <label>Dimensione (pt) <input name="stamp_size" type="number" step="any" value="9"></label>
-      <label>Font <select name="stamp_font"></select><button type="button" class="fontpick" data-for="stamp_font" title="Scegli il font con l'anteprima">Aa</button></label>
-      <label>&lt;&lt;numero&gt;&gt; da <input name="stamp_start" type="number" step="1" value="1"></label>
-      <label>Cifre <input name="stamp_pad" type="number" step="1" value="6"></label>
-      <label>Rotazione <select name="stamp_rotate"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
-      <div class="alignrow"><select name="stamp_align" hidden><option value="left">Sinistra</option><option value="center">Centro</option><option value="right">Destra</option></select><button type="button" data-align="left" title="Allinea a sinistra" aria-label="Allinea a sinistra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h10"/></svg></button><button type="button" data-align="center" title="Centra" aria-label="Centra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"/></svg></button><button type="button" data-align="right" title="Allinea a destra" aria-label="Allinea a destra"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M10 10h10M4 14h16M10 18h10"/></svg></button></div>
-      </details>
-      <details><summary>Mascheratura (nastro bianco)</summary>
-      <label>Pagine <input name="mask_pages" placeholder="tutte"></label>
-      <div class="colrow"><label title="Posizione X" aria-label="Posizione X"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16M3 12h14M13 8l4 4-4 4"/></svg><span class="u"></span><input name="mask_x" type="number" step="any" value="0"></label><label title="Posizione Y" aria-label="Posizione Y"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h16M12 3v14M8 13l4 4 4-4"/></svg><span class="u"></span><input name="mask_y" type="number" step="any" value="0"></label></div>
-      <div class="colrow"><label title="Larghezza" aria-label="Larghezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5v14M21 5v14M3 12h18M7 9l-4 3 4 3M17 9l4 3-4 3"/></svg><span class="u"></span><input name="mask_w" type="number" step="any" value="0"></label><label title="Altezza" aria-label="Altezza"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14M5 21h14M12 3v18M9 7l3-4 3 4M9 17l3 4 3-4"/></svg><span class="u"></span><input name="mask_h" type="number" step="any" value="0"></label></div>
-      </details>
-      <details><summary>Sovrapponi PDF</summary>
-      <label>File <select name="overlay_id"></select></label>
-      <label>Su pagine <input name="overlay_pages" placeholder="tutte"></label>
-      <label>X<span class="u"></span> <input name="overlay_x" type="number" step="any" value="0"></label>
-      <label>Y<span class="u"></span> <input name="overlay_y" type="number" step="any" value="0"></label>
-      <label>Scala <input name="overlay_scale" type="number" step="0.05" value="1"></label>
       </details>
       <button class="primary">Salva PDF</button>
     </form>
@@ -289,24 +290,30 @@
     <option value="es">Español</option><option value="pt">Português</option><option value="de">Deutsch</option></select></label>
   <label>Unità di misura <select name="units"><option value="mm">Sistema metrico (mm)</option><option value="in">Pollici (in)</option></select></label>
   <label>Formati carta <select name="paper"><option value="eu">Europei (A4, A3, SRA3…)</option><option value="us">Inglesi (Letter, Legal, Tabloid…)</option></select></label>
+  <fieldset class="defaults"><legend>Valori predefiniti</legend>
   <label>Abbondanza predefinita<span class="u"></span> <input name="bleed" type="number" min="0" step="any"></label>
   <label>Metodo di abbondanza <select name="bleed_mode"><option value="existing">Già nel PDF</option>
     <option value="mirror">Genera: specchia</option><option value="scale">Genera: scala</option></select></label>
   <label>Colore segni di taglio <select name="mark_color"><option value="k">Solo K (nero)</option><option value="cmyk">100% CMYK (quadricromia)</option></select></label>
+  <label>Scorrimento (Creep) <select name="creep_kind"><option value="light">Carta leggera</option><option value="heavy">Carta pesante</option><option value="custom">Personalizzato</option></select></label>
+  <button type="button" id="creepprefs">Valori di scorrimento…</button>
+  </fieldset>
   <label id="fontrow" hidden>Font aggiuntivi <span class="btn" onclick="this.querySelector('input').click()">Carica font…<input type="file" id="up-font" accept=".ttf" hidden></span></label>
   <button type="button" id="termsbtn" class="deskonly">Rileggi le condizioni d'uso</button>
   <p class="hint" id="appver"></p>
   <p class="hint">Il testo delle Condizioni d'uso resta in italiano: fa fede la versione italiana.</p>
   <div class="dlg-f"><button id="prefsok" class="primary">Chiudi</button></div>
 </dialog>
-<dialog id="creepdlg">
-  <h2>Assistente creep</h2>
-  <label>Grammatura (g/m²) <input name="gsm" type="number" step="any" value="115"></label>
-  <label>Volume della carta <input name="bulk" type="number" step="0.05" value="1.1"></label>
-  <label>Spessore di un foglio<span class="u"></span> <input name="thick" type="number" step="any"></label>
-  <p class="hint">Lo spessore si calcola da grammatura × volume; puoi anche scriverlo a mano. Le pagine dei fogli interni si avvicinano al dorso di uno spessore per foglio piegato.</p>
+<dialog id="creepdlg" class="wide">
+  <h2>Assistente scorrimento (Creep)</h2>
+  <div id="creepcols" class="creepcols">
+    <div><b>Carta leggera</b><label>Grammatura (g/m²) <input data-k="light" name="gsm" type="number" step="any"></label><label>Volume della carta <input data-k="light" name="bulk" type="number" step="0.05"></label><label>Spessore di un foglio<span class="u"></span> <input data-k="light" name="thick" type="number" step="any"></label></div>
+    <div><b>Carta pesante</b><label>Grammatura (g/m²) <input data-k="heavy" name="gsm" type="number" step="any"></label><label>Volume della carta <input data-k="heavy" name="bulk" type="number" step="0.05"></label><label>Spessore di un foglio<span class="u"></span> <input data-k="heavy" name="thick" type="number" step="any"></label></div>
+    <div><b>Personalizzato</b><label>Grammatura (g/m²) <input data-k="custom" name="gsm" type="number" step="any"></label><label>Volume della carta <input data-k="custom" name="bulk" type="number" step="0.05"></label><label>Spessore di un foglio<span class="u"></span> <input data-k="custom" name="thick" type="number" step="any"></label></div>
+  </div>
+  <p class="hint">Lo spessore si calcola da grammatura × volume; puoi anche scriverlo a mano. Le pagine dei fogli interni si avvicinano al dorso di uno spessore per foglio piegato. I valori restano salvati nelle Preferenze.</p>
   <p id="creepsum"></p>
-  <div class="dlg-f"><button id="creepcancel">Annulla</button><button id="creepok" class="primary">Applica</button></div>
+  <div class="dlg-f"><button id="creepreset">Ripristina valori di fabbrica</button><button id="creepok" class="primary">Chiudi</button></div>
 </dialog>
 <dialog id="mondlg" class="wide">
   <h2>Monitor pagine</h2>
